@@ -20,7 +20,7 @@ namespace CMSAPI.Controllers;
 // Everything is passed on to 1HMSAPI after the CMS login and permission checks:
 //   unclaimed.view     read everything (patient numbers masked)
 //   unclaimed.edit     add and change doctors and clinics, Quick add, import
-//   unclaimed.publish  publish, delist, registration check, link a claimed doctor
+//   unclaimed.publish  publish, delist, registration check, approve claims, link a doctor to 1HMS
 //   requests.handle    work the request, help-call and follow-up queues; patient numbers shown in full
 [Authorize]
 [ApiController]
@@ -97,6 +97,27 @@ public class UnclaimedDoctorsController : HealthWikiControllerBase
     // { doctorId } of the doctor's new 1HMS record once the clinic has joined.
     [HttpPost("doctors/{id:guid}/claim"), HasPermission("unclaimed.publish")]
     public Task<IActionResult> Claim(Guid id, [FromBody] JsonElement body) => Post($"doctors/{id}/claim", body);
+
+    // ---- claims and Link to 1HMS -------------------------------------------------------------------------------------------
+
+    // view: check (verified or needing a call), waiting, approved, rejected, hms
+    [HttpGet("claims")]
+    public Task<IActionResult> Claims([FromQuery] string? view) => Get("claims", Query(("view", view)));
+
+    // { note } — approving takes the "not yet claimed" notice off and sends the clinic the 1HMS offer.
+    [HttpPost("claims/{id:guid}/approve"), HasPermission("unclaimed.publish")]
+    public Task<IActionResult> ApproveClaim(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] JsonElement? body = null) => Post($"claims/{id}/approve", body);
+
+    // { note } is required.
+    [HttpPost("claims/{id:guid}/reject"), HasPermission("unclaimed.publish")]
+    public Task<IActionResult> RejectClaim(Guid id, [FromBody] JsonElement body) => Post($"claims/{id}/reject", body);
+
+    // { status: interested | demo_booked | joined | not_now }
+    [HttpPost("claims/{id:guid}/one-hms"), HasPermission("unclaimed.edit")]
+    public Task<IActionResult> OneHms(Guid id, [FromBody] JsonElement body) => Post($"claims/{id}/one-hms", body);
+
+    [HttpGet("doctors/{id:guid}/link-candidates"), HasPermission("unclaimed.publish")]
+    public Task<IActionResult> LinkCandidates(Guid id) => Get($"doctors/{id}/link-candidates");
 
     // ---- Quick add and import --------------------------------------------------------------------------------------------
 
