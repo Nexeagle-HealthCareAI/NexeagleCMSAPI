@@ -87,13 +87,50 @@ public class KeywordCollector : IKeywordCollector
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Keywords: {Source} failed.", source);
-                run.LastError = KeywordShared.Trim(ex is GoogleApiException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}", 1000);
+                // A save that failed leaves the rows it rejected tracked; saving again below would fail the same way, and the
+                // run would end as a 500 with the cause lost. Forget them and write the status on its own. Any other error
+                // (Google, say) keeps what the source had already collected, as before.
+                if (ex is DbUpdateException) run = await ForgetAndReloadAsync(source, ct);
+                run.LastError = Describe(ex);
                 result[source] = -1;
             }
             await _db.SaveChangesAsync(ct);
         }
-        if (only is null or "gsc") await SuggestTopicsAsync(ct);
+        if (only is null or "gsc")
+        {
+            try { await SuggestTopicsAsync(ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                // The numbers are already saved; only the topic suggestions failed. Show it on the source instead of failing the run.
+                _logger.LogWarning(ex, "Keywords: suggested topics failed.");
+                var run = await ForgetAndReloadAsync("gsc", ct);
+                run.LastError = KeywordShared.Trim("Topics: " + Describe(ex), 1000);
+                await _db.SaveChangesAsync(ct);
+            }
+        }
         return result;
+    }
+
+    /// <summary>Drops everything the context still tracks after a failed save, and loads the source's status row again.</summary>
+    private async Task<KeywordSourceRun> ForgetAndReloadAsync(string source, CancellationToken ct)
+    {
+        _db.ChangeTracker.Clear();
+        _cache.Clear();
+        var run = await _db.KeywordSourceRuns.FirstOrDefaultAsync(r => r.SourceKey == source, ct);
+        if (run == null) { run = new KeywordSourceRun { SourceKey = source }; _db.KeywordSourceRuns.Add(run); }
+        run.LastRunAt = _now();
+        return run;
+    }
+
+    /// <summary>What to show on the source: Google's own message, or the exception with the message of the one inside it (a database error is hidden there).</summary>
+    internal static string Describe(Exception ex)
+    {
+        if (ex is GoogleApiException) return KeywordShared.Trim(ex.Message, 1000);
+        var inner = ex;
+        while (inner.InnerException != null) inner = inner.InnerException;
+        var text = ReferenceEquals(inner, ex) ? ex.Message : $"{ex.Message} {inner.Message}";
+        return KeywordShared.Trim($"{ex.GetType().Name}: {text}", 1000);
     }
 
     // ── keywords and observations ────────────────────────────────────────────
