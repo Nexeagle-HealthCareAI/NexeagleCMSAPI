@@ -49,6 +49,15 @@ public class UnclaimedDoctorsController : HealthWikiControllerBase
     private async Task<IActionResult> Relay(Task<CMSAPI.Application.Models.HealthWikiProxyResponse> call) => Reply(await call);
 
     [HttpGet("summary")] public Task<IActionResult> Summary() => Get("summary");
+
+    // Today: all open work in one list, most urgent first, with the reason. mine=true: mine and nobody's.
+    [HttpGet("today")]
+    public Task<IActionResult> Today([FromQuery] bool mine) => Get("today", Query(("mine", mine ? "true" : null)));
+
+    // Is this doctor already listed? Checked before saving a new one.
+    [HttpGet("doctors/duplicates")]
+    public Task<IActionResult> Duplicates([FromQuery] string? name, [FromQuery] string? registrationNumber, [FromQuery] string? city, [FromQuery] Guid? except) =>
+        Get("doctors/duplicates", Query(("name", name), ("registrationNumber", registrationNumber), ("city", city), ("except", except?.ToString())));
     [HttpGet("specialties")] public Task<IActionResult> Specialties() => Get("specialties");
 
     // ---- clinics ---------------------------------------------------------------------------------------------------------
