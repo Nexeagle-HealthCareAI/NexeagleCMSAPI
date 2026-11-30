@@ -169,6 +169,9 @@ builder.Services.AddHttpClient<IHealthWikiService, HealthWikiService>(c =>
 });
 // Vita's emergency takeover (verify hospitals, places not on 1HMS, alert log) lives in 1HMSAPI too: same address and internal key.
 builder.Services.AddHttpClient<IEmergencyTakeoverService, EmergencyTakeoverService>(c => c.Timeout = TimeSpan.FromSeconds(20));
+// Unclaimed doctors on Doctor Dekho live in 1HMSAPI too (same address and key); Quick add reads signboard photos with Groq.
+builder.Services.AddHttpClient<IUnclaimedDoctorsService, UnclaimedDoctorsService>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient<IUnclaimedQuickReadService, UnclaimedQuickReadService>(c => c.Timeout = TimeSpan.FromSeconds(45));
 // Vita Test Agent (runs, generated cases, the PR gate) lives in its own service; VitaController relays to it with a shared key.
 // Named client "Vita" (Vita:TimeoutSeconds, default 20 s). See CMSAPI/Services/VitaProxyExtensions.cs, Vita:BaseUrl, ServiceAuth:VitaServiceKey.
 builder.Services.AddVitaProxy(builder.Configuration);
