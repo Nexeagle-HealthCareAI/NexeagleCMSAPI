@@ -933,6 +933,8 @@ public class CmsDbContext : DbContext
             e.Property(x => x.HighBid).HasPrecision(12, 2);
             e.Property(x => x.MonthlyJson).HasMaxLength(2000);
             e.HasIndex(x => new { x.Site, x.Normalized }).IsUnique();
+            // FK_Keywords_Topic (script 38). Declared so EF saves a new topic before the keywords that point at it.
+            e.HasOne<KeywordTopic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.SetNull);
         });
         b.Entity<KeywordObservation>(e =>
         {
@@ -944,6 +946,9 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Conversions).HasPrecision(10, 2);
             e.Property(x => x.Page).HasMaxLength(500);
             e.HasIndex(x => new { x.KeywordId, x.Day, x.Source }).IsUnique();
+            // FK_KeywordObservations_Keyword (script 38). Without it EF does not know a keyword must be saved before its
+            // numbers, and a first collection failed with "The MERGE statement conflicted with the FOREIGN KEY constraint".
+            e.HasOne<Keyword>().WithMany().HasForeignKey(x => x.KeywordId).OnDelete(DeleteBehavior.Cascade);
         });
         b.Entity<KeywordContent>(e =>
         {
@@ -955,6 +960,8 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Stage).HasMaxLength(20);
             e.Property(x => x.Languages).HasMaxLength(40);
             e.Property(x => x.Url).HasMaxLength(500);
+            // FK_KeywordContent_Topic (script 38).
+            e.HasOne<KeywordTopic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.SetNull);
         });
         b.Entity<KeywordSourceRun>(e =>
         {
