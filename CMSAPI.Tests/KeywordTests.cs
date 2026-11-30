@@ -12,7 +12,9 @@ using CMSAPI.Data.Google;
 using CMSAPI.Data.Keywords;
 using CMSAPI.Data.WhatsApp;
 using CMSAPI.Domain.Entities;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -443,5 +445,126 @@ public class KeywordTests
         Assert.Equal(8, saved.Data!.MinVisitors);
         Assert.Equal(new[] { "competitor-example.com" }, saved.Data.CompetitorSites[KeywordSites.NexEagle].ToArray());
         Assert.Equal(new[] { "dengue", "typhoid" }, saved.Data.Seeds[KeywordSites.DoctorDekho].ToArray());
+    }
+
+    // ── the database's foreign keys ──────────────────────────────────────────
+    // Production (script 38) has foreign keys from Keywords to topics and from observations to keywords. The InMemory
+    // database used elsewhere in this file does not check them, so these tests use SQLite, which does.
+
+    private sealed class SqliteCms : IDisposable
+    {
+        private readonly SqliteConnection _conn = new("DataSource=:memory:");
+        public CmsDbContext Db { get; }
+
+        public SqliteCms(params IInterceptor[] interceptors)
+        {
+            _conn.Open();
+            var options = new DbContextOptionsBuilder<CmsDbContext>().UseSqlite(_conn);
+            if (interceptors.Length > 0) options.AddInterceptors(interceptors);
+            Db = new CmsDbContext(options.Options);
+            Db.Database.EnsureCreated();
+        }
+
+        public void Dispose() { Db.Dispose(); _conn.Dispose(); }
+    }
+
+    /// <summary>Fails the first save that matches, with the kind of error a database gives (a message hidden one level down).</summary>
+    private sealed class FailSaveOnce : SaveChangesInterceptor
+    {
+        private readonly Func<DbContext, bool> _when;
+        public bool Failed { get; private set; }
+        public FailSaveOnce(Func<DbContext, bool> when) => _when = when;
+
+        public override ValueTask<InterceptionResult<int>> SavingChangesAsync(DbContextEventData e, InterceptionResult<int> result, CancellationToken ct = default)
+        {
+            if (!Failed && e.Context != null && _when(e.Context))
+            {
+                Failed = true;
+                throw new DbUpdateException("An error occurred while saving the entity changes. See the inner exception for details.",
+                    new InvalidOperationException("The MERGE statement conflicted with the FOREIGN KEY constraint \"FK_Test\"."));
+            }
+            return base.SavingChangesAsync(e, result, ct);
+        }
+    }
+
+    private static FakeGoogle TwoPhrasesADay() => new()
+    {
+        Gsc = day => new()
+        {
+            new() { Query = "urologist purnia", Page = "https://doctordekho.example/specialties/urology/purnea-bihar", Impressions = 40, Clicks = 2, Position = 8 },
+            new() { Query = "dr asif iqbal purnia", Page = "https://doctordekho.example/doctors/dr-asif", Impressions = 100, Clicks = 5, Position = 2 },
+        },
+    };
+
+    [Fact]
+    public void The_model_declares_the_foreign_keys_the_database_has()
+    {
+        // Without them EF does not know that keywords must be saved before their numbers, and inserts them in the wrong order.
+        using var db = NewDb();
+        bool Has(Type child, Type parent, string column) => db.Model.FindEntityType(child)!.GetForeignKeys()
+            .Any(f => f.PrincipalEntityType.ClrType == parent && f.Properties.Single().Name == column);
+        Assert.True(Has(typeof(KeywordObservation), typeof(Keyword), nameof(KeywordObservation.KeywordId)));
+        Assert.True(Has(typeof(Keyword), typeof(KeywordTopic), nameof(Keyword.TopicId)));
+        Assert.True(Has(typeof(KeywordContent), typeof(KeywordTopic), nameof(KeywordContent.TopicId)));
+    }
+
+    [Fact]
+    public async Task With_real_foreign_keys_a_first_collection_saves_keywords_before_their_numbers()
+    {
+        using var s = new SqliteCms();
+        var db = s.Db;
+        Assert.Contains("REFERENCES \"Keywords\"", db.Database.GenerateCreateScript());  // the database really enforces it
+        Account(db, KeywordSites.DoctorDekho, ads: false);
+
+        var result = await Collector(db, TwoPhrasesADay()).RunAsync("gsc");
+
+        Assert.Equal(60, result["gsc"]);  // 2 rows × 30 days
+        Assert.Equal(2, db.Keywords.Count());
+        Assert.Equal(60, db.KeywordObservations.Count());
+        Assert.Equal(2, db.KeywordTopics.Count(t => t.IsSuggested));
+        Assert.All(db.Keywords.ToList(), k => Assert.NotNull(k.TopicId));
+        Assert.Null(db.KeywordSourceRuns.Single(r => r.SourceKey == "gsc").LastError);
+    }
+
+    [Fact]
+    public async Task A_save_that_fails_is_recorded_on_the_source_and_the_next_run_recovers()
+    {
+        var fail = new FailSaveOnce(c => c.ChangeTracker.Entries<KeywordObservation>().Any(e => e.State == EntityState.Added));
+        using var s = new SqliteCms(fail);
+        var db = s.Db;
+        Account(db, KeywordSites.DoctorDekho, ads: false);
+
+        var result = await Collector(db, TwoPhrasesADay()).RunAsync("gsc");  // must not throw: a thrown error is a 500 and hides the cause
+
+        Assert.True(fail.Failed);
+        Assert.Equal(-1, result["gsc"]);
+        var run = db.KeywordSourceRuns.AsNoTracking().Single(r => r.SourceKey == "gsc");
+        Assert.NotNull(run.LastError);
+        Assert.Contains("FOREIGN KEY constraint", run.LastError);  // the database's own message, not only "an error occurred"
+        Assert.Equal(0, db.Keywords.Count());
+
+        var again = await Collector(db, TwoPhrasesADay()).RunAsync("gsc");  // the failure was one-off
+        Assert.Equal(60, again["gsc"]);
+        Assert.Equal(60, db.KeywordObservations.Count());
+        Assert.Null(db.KeywordSourceRuns.AsNoTracking().Single(r => r.SourceKey == "gsc").LastError);
+    }
+
+    [Fact]
+    public async Task A_failure_while_suggesting_topics_does_not_fail_the_run_and_shows_on_the_source()
+    {
+        var fail = new FailSaveOnce(c => c.ChangeTracker.Entries<KeywordTopic>().Any(e => e.State == EntityState.Added));
+        using var s = new SqliteCms(fail);
+        var db = s.Db;
+        Account(db, KeywordSites.DoctorDekho, ads: false);
+
+        var result = await Collector(db, TwoPhrasesADay()).RunAsync("gsc");  // must not throw
+
+        Assert.True(fail.Failed);
+        Assert.Equal(60, result["gsc"]);  // the numbers were collected and are kept
+        Assert.Equal(2, db.Keywords.Count());
+        Assert.Equal(60, db.KeywordObservations.Count());
+        var run = db.KeywordSourceRuns.AsNoTracking().Single(r => r.SourceKey == "gsc");
+        Assert.StartsWith("Topics:", run.LastError);
+        Assert.Contains("FOREIGN KEY constraint", run.LastError);
     }
 }
