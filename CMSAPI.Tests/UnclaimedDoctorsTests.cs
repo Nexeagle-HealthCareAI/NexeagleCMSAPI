@@ -121,6 +121,16 @@ public class UnclaimedDoctorsTests
     }
 
     [Fact]
+    public void QuickRead_UsesAModelGroqStillServes_WithoutThinking()
+    {
+        Assert.Equal("qwen/qwen3.8-27b", UnclaimedQuickReadService.DefaultModel);
+        var qwen = UnclaimedQuickReadService.RequestBody(UnclaimedQuickReadService.DefaultModel, "Dr. S. Rahman");
+        Assert.Equal("none", qwen["reasoning_effort"]);
+        Assert.Equal(UnclaimedQuickReadService.DefaultModel, qwen["model"]);
+        Assert.False(UnclaimedQuickReadService.RequestBody("openai/gpt-oss-120b", "x").ContainsKey("reasoning_effort"));
+    }
+
+    [Fact]
     public async Task QuickRead_WithoutTheAiKey_SaysSo()
     {
         var service = new UnclaimedQuickReadService(new HttpClient(new Upstream()), new ConfigurationBuilder().Build(), NullLogger<UnclaimedQuickReadService>.Instance);

@@ -16,7 +16,8 @@ public interface IGroqSalesAiService
 public class GroqSalesAiService : IGroqSalesAiService
 {
     private readonly HttpClient _httpClient;
-    private const string ModelName = "llama-3.3-70b-versatile";
+    // Groq shut down llama-3.3-70b-versatile on 16 Aug 2026. Same default as quick add; Groq:SalesModel overrides it.
+    private readonly string _model;
 
     private string? _apiKey;
 
@@ -24,6 +25,7 @@ public class GroqSalesAiService : IGroqSalesAiService
     {
         _httpClient = httpClient;
         _apiKey = config["Groq:ApiKey"];
+        _model = config["Groq:SalesModel"] is { Length: > 0 } m ? m : UnclaimedQuickReadService.DefaultModel;
         _httpClient.BaseAddress = new Uri("https://api.groq.com/openai/v1/");
         if (!string.IsNullOrWhiteSpace(_apiKey))
         {
@@ -102,14 +104,16 @@ public class GroqSalesAiService : IGroqSalesAiService
             return jsonMode ? "{}" : "";
         }
 
-        var requestBody = new
+        var requestBody = new Dictionary<string, object>
         {
-            model = ModelName,
-            messages = new[] { new { role = "user", content = prompt } },
-            response_format = jsonMode ? new { type = "json_object" } : null,
-            temperature = 0.2,
-            max_tokens = 800
+            ["model"] = _model,
+            ["messages"] = new[] { new { role = "user", content = prompt } },
+            ["temperature"] = 0.2,
+            ["max_tokens"] = 800,
         };
+        if (jsonMode) requestBody["response_format"] = new { type = "json_object" };
+        // Qwen models think before answering unless told not to, and the thinking would use up max_tokens.
+        if (_model.StartsWith("qwen/", StringComparison.OrdinalIgnoreCase)) requestBody["reasoning_effort"] = "none";
 
         try
         {

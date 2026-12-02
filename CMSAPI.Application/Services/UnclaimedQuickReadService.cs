@@ -49,6 +49,7 @@ public sealed record QuickReadDay(string Day, string From, string To);
 public class UnclaimedQuickReadService : IUnclaimedQuickReadService
 {
     public const int MaxImageBytes = 4 * 1024 * 1024;
+    public const string DefaultModel = "qwen/qwen3.8-27b";
     private static readonly string[] ImageTypes = { "image/jpeg", "image/png", "image/webp" };
     private static readonly string[] Days = { "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun" };
 
@@ -63,8 +64,10 @@ public class UnclaimedQuickReadService : IUnclaimedQuickReadService
         _logger = logger;
         var key = config["Groq:ApiKey"];
         _apiKey = string.IsNullOrWhiteSpace(key) || key.StartsWith("<") ? null : key;
-        _visionModel = config["Groq:VisionModel"] is { Length: > 0 } v ? v : "meta-llama/llama-4-scout-17b-16e-instruct";
-        _textModel = config["Groq:TextModel"] is { Length: > 0 } t ? t : "llama-3.3-70b-versatile";
+        // Groq shut down llama-4-scout (17 Jul 2026) and llama-3.3-70b-versatile (16 Aug 2026). qwen3.8-27b reads both text and
+        // photos and supports JSON mode; it is a Preview model on Groq, so both stay overridable from settings.
+        _visionModel = config["Groq:VisionModel"] is { Length: > 0 } v ? v : DefaultModel;
+        _textModel = config["Groq:TextModel"] is { Length: > 0 } t ? t : DefaultModel;
     }
 
     internal const string Instructions = """
@@ -94,14 +97,7 @@ public class UnclaimedQuickReadService : IUnclaimedQuickReadService
                 new { type = "image_url", image_url = new { url = $"data:{imageType};base64,{Convert.ToBase64String(image!)}" } },
             }
             : (object)Cut(text, 6000)!;
-        var body = new
-        {
-            model = hasImage ? _visionModel : _textModel,
-            messages = new object[] { new { role = "system", content = Instructions }, new { role = "user", content = userContent } },
-            response_format = new { type = "json_object" },
-            temperature = 0,
-            max_tokens = 700,
-        };
+        var body = RequestBody(hasImage ? _visionModel : _textModel, userContent);
 
         try
         {
@@ -126,6 +122,22 @@ public class UnclaimedQuickReadService : IUnclaimedQuickReadService
             _logger.LogWarning(ex, "Quick add read failed.");
             return new QuickReadResult { Ok = false, Error = "The AI could not read this. Try again, or fill in the form." };
         }
+    }
+
+    /// <summary>The chat-completions request. Qwen models think before answering unless told not to, and the thinking would use up
+    /// max_tokens, so they run with reasoning_effort "none": copying a signboard needs no reasoning.</summary>
+    public static Dictionary<string, object> RequestBody(string model, object userContent)
+    {
+        var body = new Dictionary<string, object>
+        {
+            ["model"] = model,
+            ["messages"] = new object[] { new { role = "system", content = Instructions }, new { role = "user", content = userContent } },
+            ["response_format"] = new { type = "json_object" },
+            ["temperature"] = 0,
+            ["max_tokens"] = 700,
+        };
+        if (model.StartsWith("qwen/", StringComparison.OrdinalIgnoreCase)) body["reasoning_effort"] = "none";
+        return body;
     }
 
     /// <summary>Turns the model's JSON into a draft, dropping anything malformed (a bad day or time is left out, not guessed).</summary>
