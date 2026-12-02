@@ -50,6 +50,10 @@ public class UnclaimedDoctorsController : HealthWikiControllerBase
 
     [HttpGet("summary")] public Task<IActionResult> Summary() => Get("summary");
 
+    // The Doctor Dekho section's Overview.
+    [HttpGet("overview")]
+    public Task<IActionResult> Overview([FromQuery] int days) => Get("overview", Query(("days", days.ToString())));
+
     // Today: all open work in one list, most urgent first, with the reason. mine=true: mine and nobody's.
     [HttpGet("today")]
     public Task<IActionResult> Today([FromQuery] bool mine) => Get("today", Query(("mine", mine ? "true" : null)));
