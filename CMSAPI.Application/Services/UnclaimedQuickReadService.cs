@@ -111,7 +111,7 @@ public class UnclaimedQuickReadService : IUnclaimedQuickReadService
             if (!response.IsSuccessStatusCode)
             {
                 _logger.LogWarning("Quick add read failed: {Status} {Body}", (int)response.StatusCode, raw.Length > 300 ? raw[..300] : raw);
-                return new QuickReadResult { Ok = false, Error = "The AI could not read this. Try a clearer photo, or fill in the form." };
+                return new QuickReadResult { Ok = false, Error = FailureMessage((int)response.StatusCode, raw) };
             }
             using var doc = JsonDocument.Parse(raw);
             var content = doc.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString() ?? "{}";
@@ -122,6 +122,23 @@ public class UnclaimedQuickReadService : IUnclaimedQuickReadService
             _logger.LogWarning(ex, "Quick add read failed.");
             return new QuickReadResult { Ok = false, Error = "The AI could not read this. Try again, or fill in the form." };
         }
+    }
+
+    /// <summary>What staff see when Groq refuses. A refused key or model is a server setting, not a bad photo, so it says so and names
+    /// Groq's own reason (Groq's error messages carry no secrets), which lets whoever runs the server fix it without reading logs.</summary>
+    public static string FailureMessage(int status, string raw)
+    {
+        string? reason = null;
+        try { reason = JsonNode.Parse(raw)?["error"]?["message"]?.GetValue<string>(); } catch (Exception e) when (e is JsonException or InvalidOperationException) { }
+        reason = reason is { Length: > 0 } r ? (r.Length > 160 ? r[..160] + "…" : r) : null;
+        var why = reason is null ? $"Groq {status}" : $"Groq {status}: {reason}";
+        return status switch
+        {
+            401 or 403 => $"The AI is not set up right on this server ({why}). Fill in the form, and ask whoever runs the server to check the Groq key.",
+            404 => $"The AI model on this server is not available ({why}). Fill in the form, and ask whoever runs the server to set Groq:TextModel and Groq:VisionModel.",
+            429 => "The AI is busy right now. Try again in a minute, or fill in the form.",
+            _ => $"The AI could not read this ({why}). Try a clearer photo, or fill in the form.",
+        };
     }
 
     /// <summary>The chat-completions request. Qwen models think before answering unless told not to, and the thinking would use up

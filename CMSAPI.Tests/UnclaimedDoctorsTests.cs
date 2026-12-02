@@ -121,6 +121,17 @@ public class UnclaimedDoctorsTests
     }
 
     [Fact]
+    public void QuickRead_SaysWhyGroqRefused()
+    {
+        var key = UnclaimedQuickReadService.FailureMessage(401, "{\"error\":{\"message\":\"Invalid API Key\",\"type\":\"invalid_request_error\"}}");
+        Assert.Contains("Groq 401: Invalid API Key", key);
+        Assert.Contains("Groq key", key);
+        Assert.Contains("Groq:TextModel", UnclaimedQuickReadService.FailureMessage(404, "{\"error\":{\"message\":\"The model does not exist\"}}"));
+        Assert.Contains("busy", UnclaimedQuickReadService.FailureMessage(429, ""));
+        Assert.Contains("(Groq 500)", UnclaimedQuickReadService.FailureMessage(500, "<html>oops</html>"));
+    }
+
+    [Fact]
     public void QuickRead_UsesAModelGroqStillServes_WithoutThinking()
     {
         Assert.Equal("qwen/qwen3.8-27b", UnclaimedQuickReadService.DefaultModel);
