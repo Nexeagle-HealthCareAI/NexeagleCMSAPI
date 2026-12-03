@@ -79,6 +79,11 @@ public class UnclaimedQuickReadService : IUnclaimedQuickReadService
          "days": [{"day": "Mon"|"Tue"|"Wed"|"Thu"|"Fri"|"Sat"|"Sun", "from": "HH:mm", "to": "HH:mm"}],
          "fee": number|null, "unsure": [names of fields you were not sure about]}
         Write the doctor's name as written, including "Dr.". Times are 24-hour. "Mon to Sat 10 am - 2 pm" is six days 10:00-14:00.
+        "specialty" is the doctor's field of medicine (for example Orthopaedics, Psychiatry, Paediatrics, General Medicine), never the
+        name of a clinic, hospital or centre. Take it from words such as "Orthopaedic Surgeon" or from the subject of a degree:
+        "MS (Ortho)" is Orthopaedics, "MD (Psychiatry)" is Psychiatry, "DCH" is Paediatrics.
+        "clinicName" is the name of the clinic, nursing home, hospital or centre where the doctor sits, such as "Bone and Joint Care".
+        Put a field in "unsure" when you inferred it rather than read it word for word.
         Hindi text: write names and places in English letters.
         """;
 
