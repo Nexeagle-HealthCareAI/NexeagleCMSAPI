@@ -70,6 +70,13 @@
 #   buckets: the CMS keeps its files in the folder cms-docs/ inside them; nothing to create).
 #   Optional: DEV_CMS_DOCS_BUCKET / PROD_CMS_DOCS_BUCKET for a bucket of the CMS's own, and
 #   CMS_DOCS_FOLDER for another folder name.
+#   Document editor (Docs → Word, Excel and PowerPoint files, viewed and edited in the CMS). Dev runs
+#   ONLYOFFICE Docs as a second container, cms-docs-office, on the same VM (port 8085, about 4 GB of
+#   memory). Nothing to set up: the deploy makes a shared secret on the VM the first time
+#   (/opt/cms-office/jwt.secret) and gives it to both containers. Optional: variable DEV_OFFICE_PORT,
+#   variable DEV_OFFICE_URL (when the editor is reached by another address), secret DEV_OFFICE_JWT_SECRET
+#   (to choose the secret yourself). The VM's firewall must let browsers reach the port.
+#   The CMS web build allows the same address in its page security policy (VITE_OFFICE_URL there).
 #   WhatsApp marketing (CMS → WhatsApp; its own number, not the Doctor Dekho bot's). Nothing is needed
 #   here: an administrator enters the Meta keys in CMS → WhatsApp → Setup, where they are stored encrypted.
 #   Optional fallbacks, used only for a value left empty in Setup (PROD_ or DEV_):
@@ -220,16 +227,78 @@ jobs:
           WA_MKT_VERIFY: ${{ secrets.DEV_WA_MARKETING_VERIFY_TOKEN }}
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          # Document editor (ONLYOFFICE Docs) on this VM
+          OFFICE_HOST: ${{ secrets.DEV_SSH_HOST }}
+          OFFICE_PORT: ${{ vars.DEV_OFFICE_PORT || '8085' }}
+          OFFICE_URL: ${{ vars.DEV_OFFICE_URL }}
+          OFFICE_SECRET: ${{ secrets.DEV_OFFICE_JWT_SECRET }}
         with:
           host: ${{ secrets.DEV_SSH_HOST }}
           username: ${{ secrets.DEV_SSH_USER }}
           password: ${{ secrets.DEV_SSH_PASSWORD }}
           port: 22
           command_timeout: 10m
-          envs: IMAGE,GHCR_TOKEN,ACTOR,DB_CONN,JWT_SECRET,JWT_ISSUER,JWT_AUD,CMS_DB_CONN,CMS_ADMIN_EMAIL,CMS_ADMIN_PW,EASYHMS_SVC_KEY,SYMPTOM_ROUTER_SVC_KEY,RAD_SVC_KEY,HEALTH_WIKI_SVC_KEY,VITA_SVC_KEY,VITA_CMS_KEY,VITA_EVENTS_KEY,VITA_ACTOR_SECRET,VITA_URL,EASYHMS_API_URL,RETRAIN_TOKEN,SMTP_EMAIL,SMTP_PW,GROQ_API_KEY,WHATSAPP_PHONE_NUMBER_ID,WHATSAPP_ACCESS_TOKEN,NLP_ROUTER_API_KEY,STORAGE_ENDPOINT,STORAGE_ACCESS_KEY,STORAGE_SECRET_KEY,STORAGE_REGION,DOCS_BUCKET,DOCS_FOLDER,WA_MKT_PHONE_ID,WA_MKT_WABA_ID,WA_MKT_TOKEN,WA_MKT_VERIFY,META_APP_ID,META_APP_SECRET
+          envs: IMAGE,GHCR_TOKEN,ACTOR,DB_CONN,JWT_SECRET,JWT_ISSUER,JWT_AUD,CMS_DB_CONN,CMS_ADMIN_EMAIL,CMS_ADMIN_PW,EASYHMS_SVC_KEY,SYMPTOM_ROUTER_SVC_KEY,RAD_SVC_KEY,HEALTH_WIKI_SVC_KEY,VITA_SVC_KEY,VITA_CMS_KEY,VITA_EVENTS_KEY,VITA_ACTOR_SECRET,VITA_URL,EASYHMS_API_URL,RETRAIN_TOKEN,SMTP_EMAIL,SMTP_PW,GROQ_API_KEY,WHATSAPP_PHONE_NUMBER_ID,WHATSAPP_ACCESS_TOKEN,NLP_ROUTER_API_KEY,STORAGE_ENDPOINT,STORAGE_ACCESS_KEY,STORAGE_SECRET_KEY,STORAGE_REGION,DOCS_BUCKET,DOCS_FOLDER,WA_MKT_PHONE_ID,WA_MKT_WABA_ID,WA_MKT_TOKEN,WA_MKT_VERIFY,META_APP_ID,META_APP_SECRET,OFFICE_HOST,OFFICE_PORT,OFFICE_URL,OFFICE_SECRET
           script: |
             set -e
             : "${DB_CONN:?DEV_DB_CONNECTION is empty}"
+
+            # ── Document editor (ONLYOFFICE Docs) ─────────────────────────────────────────────
+            # Started once and left running; made again only when its image, port or secret changes.
+            # Anything going wrong here is reported and skipped: the API still deploys, and Docs
+            # falls back to its own previews while the editor is missing.
+            OFFICE_IMAGE=onlyoffice/documentserver:8.2
+            OFFICE_DIR=/opt/cms-office
+            OFFICE_PORT="${OFFICE_PORT:-8085}"
+            OFFICE_READY=""
+            office_up() {
+              mkdir -p "$OFFICE_DIR/data" "$OFFICE_DIR/logs" "$OFFICE_DIR/lib" "$OFFICE_DIR/db"
+              if [ -n "${OFFICE_SECRET:-}" ]; then
+                printf '%s' "$OFFICE_SECRET" > "$OFFICE_DIR/jwt.secret"
+              elif [ ! -s "$OFFICE_DIR/jwt.secret" ]; then
+                head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$OFFICE_DIR/jwt.secret"
+              fi
+              chmod 600 "$OFFICE_DIR/jwt.secret"
+              OFFICE_JWT=$(tr -d '\n' < "$OFFICE_DIR/jwt.secret")
+              WANT=$(printf '%s|%s|%s' "$OFFICE_IMAGE" "$OFFICE_PORT" "$OFFICE_JWT" | sha256sum | cut -c1-16)
+              HAVE=$(docker inspect -f '{{ index .Config.Labels "nexeagle.office" }}' cms-docs-office 2>/dev/null || true)
+              RUNNING=$(docker inspect -f '{{ .State.Running }}' cms-docs-office 2>/dev/null || true)
+              if [ "$HAVE" = "$WANT" ] && [ "$RUNNING" = "true" ]; then
+                echo "Document editor: already running"
+              else
+                if [ -z "$HAVE" ]; then
+                  FREE_MB=$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)
+                  if [ "${FREE_MB:-0}" -lt 3000 ]; then
+                    echo "::warning::Document editor not started: only ${FREE_MB} MB of memory free on the VM (it needs about 3-4 GB)."
+                    return 1
+                  fi
+                  if ss -ltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]${OFFICE_PORT}\$"; then
+                    echo "::warning::Document editor not started: port ${OFFICE_PORT} is already in use. Set the variable DEV_OFFICE_PORT to a free port."
+                    return 1
+                  fi
+                fi
+                docker pull "$OFFICE_IMAGE" || return 1
+                docker rm -f cms-docs-office 2>/dev/null || true
+                docker run -d --name cms-docs-office --restart unless-stopped \
+                  -p "${OFFICE_PORT}:80" \
+                  --label "nexeagle.office=$WANT" \
+                  -e JWT_ENABLED=true -e JWT_SECRET="$OFFICE_JWT" \
+                  -e JWT_HEADER=AuthorizationJwt -e JWT_IN_BODY=true \
+                  -v "$OFFICE_DIR/data:/var/www/onlyoffice/Data" \
+                  -v "$OFFICE_DIR/logs:/var/log/onlyoffice" \
+                  -v "$OFFICE_DIR/lib:/var/lib/onlyoffice" \
+                  -v "$OFFICE_DIR/db:/var/lib/postgresql" \
+                  "$OFFICE_IMAGE" || return 1
+                echo "Document editor: started on port ${OFFICE_PORT} (it takes a minute or two to be ready)"
+              fi
+              OFFICE_READY=1
+            }
+            office_up || echo "Document editor: skipped, Docs keeps its own previews"
+            if [ -n "$OFFICE_READY" ]; then
+              OFFICE_PUBLIC="${OFFICE_URL:-http://${OFFICE_HOST}:${OFFICE_PORT}}"
+            else
+              OFFICE_PUBLIC=""; OFFICE_JWT=""
+            fi
             : "${JWT_SECRET:?JWT_SECRET is empty}"
 
             mkdir -p /opt/cms
@@ -276,6 +345,11 @@ jobs:
               printf 'WhatsAppMarketing__VerifyToken=%s\n' "${WA_MKT_VERIFY:-}"
               printf 'WhatsAppMarketing__AppId=%s\n' "${META_APP_ID:-}"
               printf 'WhatsAppMarketing__AppSecret=%s\n' "${META_APP_SECRET:-}"
+              # Document editor: the address browsers use, the shared secret, and how the editor reaches
+              # this API (same VM, so the VM's address and port 5002). Empty = editor off.
+              printf 'Office__DocumentServerUrl=%s\n' "${OFFICE_PUBLIC:-}"
+              printf 'Office__JwtSecret=%s\n' "${OFFICE_JWT:-}"
+              printf 'Office__CallbackBaseUrl=%s\n' "http://${OFFICE_HOST}:5002"
             } > "$ENVFILE"
 
             IMAGE_LC=$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')
