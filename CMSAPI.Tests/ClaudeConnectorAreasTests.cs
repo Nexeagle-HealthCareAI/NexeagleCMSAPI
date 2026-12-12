@@ -188,6 +188,10 @@ public class ClaudeConnectorAreasTests
         };
         var checks = HealthWikiSeo.Run(good, "kidney stone symptoms");
         Assert.Equal(2, HealthWikiSeo.DoctorDekhoLinks(good.Content));
+        // The whole article is counted, not only its opening (about 2,000 words in sentences of about 7).
+        Assert.True(HealthWikiSeo.Words(good.Content) > 1500, HealthWikiSeo.Words(good.Content).ToString());
+        Assert.True(checks.Single(c => c.Name == "Depth").Pass, checks.Single(c => c.Name == "Depth").Advice);
+        Assert.True(checks.Single(c => c.Name == "Easy to read").Pass, checks.Single(c => c.Name == "Easy to read").Advice);
         Assert.All(new[] { "Keyword in the title", "Keyword in the description", "Keyword early", "Links to Doctor Dekho", "Sources", "Questions answered", "Keyword in the address" },
             n => Assert.True(checks.Single(c => c.Name == n).Pass, n));
 
