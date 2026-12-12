@@ -28,6 +28,11 @@ public interface IDocsService
     Task<WorkResult<DocDetailDto>> UpdateAsync(DocsActor actor, Guid documentId, UpdateDocRequest request);
     /// <summary>A file with the same name already in the folder gets a new version; otherwise a new document is made.</summary>
     Task<WorkResult<DocDetailDto>> UploadAsync(DocsActor actor, Guid? folderId, string fileName, string? contentType, long sizeBytes, Stream content);
+    /// <summary>
+    /// An uploaded file changed in the document editor: the new bytes become the next version, under the
+    /// same name and type. detail goes in the access log.
+    /// </summary>
+    Task<WorkResult<DocDetailDto>> SaveEditedFileAsync(DocsActor actor, Guid documentId, Stream content, long sizeBytes, string? detail);
     /// <summary>versionId null: the current file.</summary>
     Task<WorkResult<DocFileDto>> OpenFileAsync(DocsActor actor, Guid documentId, Guid? versionId);
     Task<WorkResult<bool>> DeleteAsync(DocsActor actor, Guid documentId);

@@ -24,10 +24,12 @@ namespace CMSAPI.Controllers;
 public class DocsController : ControllerBase
 {
     private readonly IDocsService _service;
+    private readonly IOfficeService _office;
 
-    public DocsController(IDocsService service)
+    public DocsController(IDocsService service, IOfficeService office)
     {
         _service = service;
+        _office = office;
     }
 
     private DocsActor Actor
@@ -143,6 +145,17 @@ public class DocsController : ControllerBase
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers["Cache-Control"] = "private, no-store";
         return File(result.Data.Content, result.Data.ContentType, result.Data.FileName);
+    }
+
+    // Settings for opening a Word, Excel or PowerPoint file in the document editor (ONLYOFFICE),
+    // signed so the browser cannot change them. ?edit=true asks to edit (docs.edit); ?embedded=true is
+    // the small preview inside the document page. 503 when the editor is not set up: the web app then
+    // falls back to its own preview. Download and print in the editor follow work.export.
+    [HttpGet("{id:guid}/office")]
+    public async Task<IActionResult> Office(Guid id, [FromQuery] bool edit = false, [FromQuery] bool embedded = false)
+    {
+        var apiBase = $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
+        return Reply(await _office.OpenAsync(Actor, id, new OfficeOpenRequest { Edit = edit, Embedded = embedded }, Has("work.export"), apiBase));
     }
 
     [HttpDelete("{id:guid}")]

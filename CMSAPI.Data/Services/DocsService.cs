@@ -380,11 +380,18 @@ public class DocsService : IDocsService
         if (folderId.HasValue && !map.CanSee(folderId.Value)) return WorkResult<DocDetailDto>.Fail(404, "Folder not found.");
 
         var type = string.IsNullOrWhiteSpace(contentType) ? "application/octet-stream" : contentType!;
-        var now = DateTime.UtcNow;
         var existing = await _db.WorkDocuments.FirstOrDefaultAsync(d => !d.IsDeleted && d.Kind == "File" && d.FolderId == folderId && d.Name == name);
-        var documentId = existing?.DocumentId ?? Guid.NewGuid();
-        var version = existing == null ? 1 : existing.VersionNumber + 1;
-        var key = $"docs/{documentId:N}/v{version}-{Guid.NewGuid():N}{Path.GetExtension(name).ToLowerInvariant()}";
+        if (existing != null)
+        {
+            var replaced = await ReplaceFileAsync(actor, existing, content, type, sizeBytes, "upload", null);
+            if (replaced != null) return WorkResult<DocDetailDto>.Fail(503, replaced);
+            await _db.SaveChangesAsync();
+            return WorkResult<DocDetailDto>.Success(await BuildDetailAsync(existing, map), $"Uploaded as version {existing.VersionNumber}.");
+        }
+
+        var now = DateTime.UtcNow;
+        var documentId = Guid.NewGuid();
+        var key = StorageKeyFor(documentId, 1, name);
 
         // Store the bytes first: a database row must never point at a file that is not there.
         try
@@ -396,52 +403,86 @@ public class DocsService : IDocsService
             return WorkResult<DocDetailDto>.Fail(503, "The file could not be stored: " + ex.Message);
         }
 
-        WorkDocument doc;
-        if (existing == null)
+        var doc = new WorkDocument
         {
-            doc = new WorkDocument
-            {
-                DocumentId = documentId,
-                FolderId = folderId,
-                Kind = "File",
-                Name = name,
-                ContentType = type,
-                SizeBytes = sizeBytes,
-                StorageKey = key,
-                VersionNumber = 1,
-                CreatedByUserId = actor.UserId,
-                CreatedAt = now,
-                UpdatedByUserId = actor.UserId,
-                UpdatedAt = now,
-            };
-            _db.WorkDocuments.Add(doc);
-            Log(documentId, folderId, actor, "upload", name);
-        }
-        else
-        {
-            doc = existing;
-            _db.DocVersions.Add(new DocVersion
-            {
-                VersionId = Guid.NewGuid(),
-                DocumentId = documentId,
-                VersionNumber = doc.VersionNumber,
-                Name = doc.Name,
-                ContentType = doc.ContentType,
-                SizeBytes = doc.SizeBytes,
-                StorageKey = doc.StorageKey,
-                CreatedByUserId = doc.UpdatedByUserId,
-                CreatedAt = doc.UpdatedAt,
-            });
-            doc.ContentType = type;
-            doc.SizeBytes = sizeBytes;
-            doc.StorageKey = key;
-            doc.VersionNumber = version;
-            doc.UpdatedByUserId = actor.UserId;
-            doc.UpdatedAt = now;
-            Log(documentId, folderId, actor, "upload", $"{name} (version {version})");
-        }
+            DocumentId = documentId,
+            FolderId = folderId,
+            Kind = "File",
+            Name = name,
+            ContentType = type,
+            SizeBytes = sizeBytes,
+            StorageKey = key,
+            VersionNumber = 1,
+            CreatedByUserId = actor.UserId,
+            CreatedAt = now,
+            UpdatedByUserId = actor.UserId,
+            UpdatedAt = now,
+        };
+        _db.WorkDocuments.Add(doc);
+        Log(documentId, folderId, actor, "upload", name);
         await _db.SaveChangesAsync();
-        return WorkResult<DocDetailDto>.Success(await BuildDetailAsync(doc, map), existing == null ? "Uploaded." : $"Uploaded as version {version}.");
+        return WorkResult<DocDetailDto>.Success(await BuildDetailAsync(doc, map), "Uploaded.");
+    }
+
+    public async Task<WorkResult<DocDetailDto>> SaveEditedFileAsync(DocsActor actor, Guid documentId, Stream content, long sizeBytes, string? detail)
+    {
+        if (!actor.CanEdit) return WorkResult<DocDetailDto>.Fail(403, "You cannot change documents.");
+        if (!_files.IsConfigured) return WorkResult<DocDetailDto>.Fail(503, "File storage is not set up yet, so the file cannot be saved.");
+        if (sizeBytes <= 0) return WorkResult<DocDetailDto>.Fail(400, "The edited file is empty.");
+        if (sizeBytes > DocsRules.MaxFileBytes) return WorkResult<DocDetailDto>.Fail(413, "The edited file is larger than 25 MB.");
+
+        var map = await LoadMapAsync(actor);
+        var doc = await _db.WorkDocuments.FirstOrDefaultAsync(d => d.DocumentId == documentId && !d.IsDeleted);
+        if (doc == null || !map.CanSeeDocument(doc)) return WorkResult<DocDetailDto>.Fail(404, "Document not found.");
+        if (doc.Kind != "File") return WorkResult<DocDetailDto>.Fail(400, "This is a page, not a file.");
+
+        var type = string.IsNullOrWhiteSpace(doc.ContentType) ? "application/octet-stream" : doc.ContentType!;
+        var problem = await ReplaceFileAsync(actor, doc, content, type, sizeBytes, "edit", detail);
+        if (problem != null) return WorkResult<DocDetailDto>.Fail(503, problem);
+        await _db.SaveChangesAsync();
+        return WorkResult<DocDetailDto>.Success(await BuildDetailAsync(doc, map), $"Saved as version {doc.VersionNumber}.");
+    }
+
+    private static string StorageKeyFor(Guid documentId, int version, string name) =>
+        $"docs/{documentId:N}/v{version}-{Guid.NewGuid():N}{Path.GetExtension(name).ToLowerInvariant()}";
+
+    /// <summary>
+    /// Makes `content` the document's current file: the file it had becomes an earlier version. The
+    /// bytes are stored before any row changes. Returns why it failed, or null. The caller saves.
+    /// </summary>
+    private async Task<string?> ReplaceFileAsync(DocsActor actor, WorkDocument doc, Stream content, string type, long sizeBytes, string action, string? detail)
+    {
+        var version = doc.VersionNumber + 1;
+        var key = StorageKeyFor(doc.DocumentId, version, doc.Name);
+        try
+        {
+            await _files.SaveAsync(key, content, type);
+        }
+        catch (DocStorageException ex)
+        {
+            return "The file could not be stored: " + ex.Message;
+        }
+
+        _db.DocVersions.Add(new DocVersion
+        {
+            VersionId = Guid.NewGuid(),
+            DocumentId = doc.DocumentId,
+            VersionNumber = doc.VersionNumber,
+            Name = doc.Name,
+            ContentType = doc.ContentType,
+            SizeBytes = doc.SizeBytes,
+            StorageKey = doc.StorageKey,
+            CreatedByUserId = doc.UpdatedByUserId,
+            CreatedAt = doc.UpdatedAt,
+        });
+        doc.ContentType = type;
+        doc.SizeBytes = sizeBytes;
+        doc.StorageKey = key;
+        doc.VersionNumber = version;
+        doc.UpdatedByUserId = actor.UserId;
+        doc.UpdatedAt = DateTime.UtcNow;
+        Log(doc.DocumentId, doc.FolderId, actor, action, detail ?? $"{doc.Name} (version {version})");
+        return null;
     }
 
     public async Task<WorkResult<DocFileDto>> OpenFileAsync(DocsActor actor, Guid documentId, Guid? versionId)
