@@ -36,6 +36,20 @@ public static class DocsRules
         var ext = System.IO.Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
         return Array.IndexOf(AllowedExtensions, ext) >= 0;
     }
+
+    /// <summary>Files the CMS itself can edit and save back: Word in the text editor, Excel in the grid.</summary>
+    public static bool EditableInCms(string fileName)
+    {
+        var ext = System.IO.Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
+        return ext == ".docx" || ext == ".xlsx";
+    }
+
+    /// <summary>
+    /// .docx and .xlsx files are zip packages, which start with "PK\u0003\u0004". A save that does not is
+    /// not one of them, and is refused before it can replace a good file.
+    /// </summary>
+    public static bool LooksLikeOfficeFile(byte[] head) =>
+        head.Length >= 4 && head[0] == 0x50 && head[1] == 0x4B && head[2] == 0x03 && head[3] == 0x04;
 }
 
 public class DocFolderDto

@@ -424,7 +424,7 @@ public class DocsService : IDocsService
         return WorkResult<DocDetailDto>.Success(await BuildDetailAsync(doc, map), "Uploaded.");
     }
 
-    public async Task<WorkResult<DocDetailDto>> SaveEditedFileAsync(DocsActor actor, Guid documentId, Stream content, long sizeBytes, string? detail)
+    public async Task<WorkResult<DocDetailDto>> SaveEditedFileAsync(DocsActor actor, Guid documentId, Stream content, long sizeBytes, int? baseVersion, string? detail)
     {
         if (!actor.CanEdit) return WorkResult<DocDetailDto>.Fail(403, "You cannot change documents.");
         if (!_files.IsConfigured) return WorkResult<DocDetailDto>.Fail(503, "File storage is not set up yet, so the file cannot be saved.");
@@ -435,6 +435,10 @@ public class DocsService : IDocsService
         var doc = await _db.WorkDocuments.FirstOrDefaultAsync(d => d.DocumentId == documentId && !d.IsDeleted);
         if (doc == null || !map.CanSeeDocument(doc)) return WorkResult<DocDetailDto>.Fail(404, "Document not found.");
         if (doc.Kind != "File") return WorkResult<DocDetailDto>.Fail(400, "This is a page, not a file.");
+        if (!DocsRules.EditableInCms(doc.Name)) return WorkResult<DocDetailDto>.Fail(400, "Only Word (.docx) and Excel (.xlsx) files can be edited in the CMS.");
+        // Two people editing at once: the second save must not quietly replace the first.
+        if (baseVersion.HasValue && baseVersion.Value != doc.VersionNumber)
+            return WorkResult<DocDetailDto>.Fail(409, $"Someone saved version {doc.VersionNumber} while you were editing, so your changes were not saved over it. Copy what you changed, open the file again and add it there.");
 
         var type = string.IsNullOrWhiteSpace(doc.ContentType) ? "application/octet-stream" : doc.ContentType!;
         var problem = await ReplaceFileAsync(actor, doc, content, type, sizeBytes, "edit", detail);
