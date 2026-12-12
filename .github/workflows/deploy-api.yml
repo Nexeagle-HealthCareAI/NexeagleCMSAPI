@@ -434,6 +434,9 @@ jobs:
           WA_MKT_VERIFY: ${{ secrets.PROD_WA_MARKETING_VERIFY_TOKEN }}
           META_APP_ID: ${{ vars.META_APP_ID }}
           META_APP_SECRET: ${{ secrets.META_APP_SECRET }}
+          # Claude connector: the CMS web app that shows "Connect Claude", and this API's public https address
+          CLAUDE_CMS_WEB: ${{ vars.PROD_CMS_WEB_URL || 'https://cms.nexeagle.com' }}
+          CLAUDE_API_URL: ${{ vars.PROD_CLAUDE_API_URL || 'https://cms-api.nexeagle.com' }}
         run: |
           : "${DB_CONN:?PROD_DB_CONNECTION is empty}"
           : "${JWT_SECRET:?JWT_SECRET is empty}"
@@ -481,6 +484,8 @@ jobs:
             printf 'WhatsAppMarketing__VerifyToken=%s\n' "${WA_MKT_VERIFY:-}"
             printf 'WhatsAppMarketing__AppId=%s\n' "${META_APP_ID:-}"
             printf 'WhatsAppMarketing__AppSecret=%s\n' "${META_APP_SECRET:-}"
+            printf 'Claude__CmsWebUrl=%s\n' "${CLAUDE_CMS_WEB:-}"
+            printf 'Claude__PublicApiUrl=%s\n' "${CLAUDE_API_URL:-}"
           } > "$ENVFILE"
           if [ -z "${STORAGE_ENDPOINT:-}" ] || [ -z "${STORAGE_ACCESS_KEY:-}" ] || [ -z "${STORAGE_SECRET_KEY:-}" ]; then
             echo "::warning title=Docs file storage is off::Set PROD_STORAGE_ENDPOINT and PROD_STORAGE_BUCKET (variables), PROD_STORAGE_ACCESS_KEY and PROD_STORAGE_SECRET_KEY (secrets) in this repo, as in 1RADAPI; until then uploading documents in the CMS answers 503."
