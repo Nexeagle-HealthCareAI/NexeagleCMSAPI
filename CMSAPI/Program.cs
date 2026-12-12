@@ -237,6 +237,12 @@ builder.Services.AddSingleton(new CMSAPI.Data.Services.ClaudeConnectSettings
 });
 builder.Services.AddScoped<IClaudeConnectService, CMSAPI.Data.Services.ClaudeConnectService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.WorkBoardTools>();
+// The CMS areas Claude can work in (McpController); each lists only what the person's role allows.
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet>(sp => sp.GetRequiredService<CMSAPI.Application.Services.WorkBoardTools>());
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.HealthWikiTools>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.KeywordTools>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.GoogleTools>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.MarketingTools>();
 // Docs tab: uploaded files go to the S3-compatible store (MinIO / E2E Object Storage) when all three
 // settings are there; without them pages still work and uploads are refused with a clear message.
 // The deploy workflow writes them (Storage__PublicBaseUrl, Storage__Minio__AccessKey, __SecretKey).

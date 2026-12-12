@@ -78,9 +78,26 @@ public static class ClaudeConnectRules
         return url;
     }
 
+    /// <summary>The CMS areas a person's role lets Claude work in, as the Connect page and whoami name them.</summary>
+    public static List<string> Areas(ICollection<string> permissions)
+    {
+        var areas = new List<string>();
+        if (permissions.Contains("work.view")) areas.Add("Daily Work Board");
+        if (permissions.Contains("health-wiki.manage")) areas.Add("Health Wiki (drafts, SEO check, sending for review)");
+        if (permissions.Contains("keywords.view")) areas.Add(permissions.Contains("keywords.edit") ? "Keywords and SEO (with the content plan)" : "Keywords and SEO (read only)");
+        if (permissions.Contains("google.view")) areas.Add("Google Search, Analytics and leads (read only)");
+        if (permissions.Contains("marketing.view")) areas.Add("Sales leads (read only)");
+        if (permissions.Contains("whatsapp.view")) areas.Add("WhatsApp broadcasts (read only)");
+        return areas;
+    }
+
+    /// <summary>Whether the person may connect Claude at all: the Claude permission and at least one area.</summary>
+    public static bool MayConnect(ICollection<string> permissions) =>
+        permissions.Contains(ClaudePermission) && Areas(permissions).Count > 0;
+
     /// <summary>
     /// What the Connect page says Claude can and can never do, from the person's own permissions, so the
-    /// promise on the page is the one the connector keeps (WorkBoardTools enforces the same).
+    /// promise on the page is the one the connector keeps (each area's tools enforce the same).
     /// </summary>
     public static (List<string> CanDo, List<string> NeverDo) Describe(ICollection<string> permissions, IEnumerable<string> boards)
     {
@@ -88,20 +105,31 @@ public static class ClaudeConnectRules
         var never = new List<string>();
         var boardList = boards.ToList();
         if (permissions.Contains("work.view"))
-            can.Add(boardList.Count == 0 ? "See the items on the boards you can open" : "See the items on the boards you can open: " + string.Join(", ", boardList));
-        if (permissions.Contains("work.edit"))
         {
-            can.Add("Change an item's status, assignee, priority and due date");
-            can.Add("Add items and comments, and @mention people");
+            can.Add(boardList.Count == 0 ? "See the items on the boards you can open" : "See the items on the boards you can open: " + string.Join(", ", boardList));
+            if (permissions.Contains("work.edit")) can.Add("Change an item's status, assignee, priority and due date, add items and comments, and @mention people");
+            else never.Add("Change anything on the board: your role can only look at it");
+            can.Add("Read your notifications and mentions");
+            if (!permissions.Contains("work.export"))
+                never.Add("Copy out whole boards (your role does not allow exporting, so it sees your own items in a board list)");
+            never.Add("Open boards you are not a member of, or change who can see a board");
         }
-        else never.Add("Change anything: your role can only look at the board");
-        can.Add("Read your notifications and mentions");
+        if (permissions.Contains("health-wiki.manage"))
+        {
+            can.Add("Write and edit Health Wiki drafts, check them for SEO and send them for review");
+            never.Add("Approve, publish or take down a Health Wiki article: a verified doctor or an editor does that");
+        }
+        if (permissions.Contains("keywords.view"))
+            can.Add(permissions.Contains("keywords.edit")
+                ? "See keywords, search demand and topics for Doctor Dekho and the NexEagle website, and add to the content plan"
+                : "See keywords, search demand, topics and the content plan for Doctor Dekho and the NexEagle website");
+        if (permissions.Contains("google.view")) can.Add("See Google Search and Analytics figures and Google leads");
+        if (permissions.Contains("marketing.view")) can.Add("See sales leads and their follow-ups");
+        if (permissions.Contains("whatsapp.view")) can.Add("See WhatsApp broadcasts and how they did");
 
-        never.Add("Delete items, columns or comments");
-        never.Add("Open boards you are not a member of, or change who can see a board");
-        if (!permissions.Contains("work.export"))
-            never.Add("Copy out whole boards (your role does not allow exporting, so it sees your own items in a board list)");
-        never.Add("Reach anything outside the Daily Work Board");
+        never.Add("Send WhatsApp messages, broadcasts or emails, or reply to anyone");
+        never.Add("Spend money or change ads");
+        never.Add("Delete anything, or change users, roles or settings");
         return (can, never);
     }
 

@@ -32,8 +32,20 @@ public class BoardToolResult
 /// work.edit, and changes are written under the person's name, marked "via Claude" (WorkOrigin). There is no
 /// delete tool. Without work.export a board list shows only the person's own items, as the Connect page says.
 /// </summary>
-public class WorkBoardTools
+public class WorkBoardTools : ICmsToolSet
 {
+    private static readonly HashSet<string> Names = new HashSet<string>
+    {
+        "whoami", "list_boards", "my_items", "board_items", "get_item", "my_notifications", "mark_notifications_read",
+        "update_item", "add_comment", "create_item",
+    };
+
+    public bool Handles(string name) => Names.Contains(name);
+
+    /// <summary>The board's tools, for a person whose role opens the board.</summary>
+    IEnumerable<BoardTool> ICmsToolSet.List(ConnectedUser u) =>
+        u.Permissions.Contains("work.view") ? List(u) : List(u).Where(t => t.Name == "whoami").ToList();
+
     private readonly IWorkService _work;
     private readonly IWorkAccessService _access;
     private readonly IWorkMentionService _mentions;
@@ -55,7 +67,7 @@ public class WorkBoardTools
     {
         var tools = new List<BoardTool>
         {
-            Tool("whoami", "Who am I on the board", "Your name, the boards you can open and what you may do there. Call this first in a conversation about the board.", true),
+            Tool("whoami", "Who am I", "Your name, the CMS areas you can work in from Claude, the boards you can open and what you may do. Call this first.", true),
             Tool("list_boards", "List boards", "The boards you can open, with their key (e.g. CON) and their columns in order.", true),
             Tool("my_items", "My items", "Items assigned to you on every board you can open, most urgent first. Done items are left out unless include_done is true.", true,
                 ("include_done", Bool("Also list items in a Done column."), false)),
@@ -104,6 +116,7 @@ public class WorkBoardTools
     {
         try
         {
+            if (!u.Permissions.Contains("work.view") && name != "whoami") return BoardToolResult.Fail("Your role does not open the Daily Work Board.");
             switch (name)
             {
                 case "whoami": return await WhoAmIAsync(u);
@@ -129,12 +142,17 @@ public class WorkBoardTools
 
     private async Task<BoardToolResult> WhoAmIAsync(ConnectedUser u)
     {
-        var boards = await OpenBoardsAsync(u);
         var sb = new StringBuilder();
         sb.AppendLine($"You are {u.FullName}.");
-        sb.AppendLine("Boards you can open: " + (boards.Count == 0 ? "none" : string.Join(", ", boards.Select(b => $"{b.Name} ({b.Key})"))) + ".");
-        sb.AppendLine(CanEdit(u) ? "You can change items, comment and add items." : "You can look but not change anything.");
-        if (!CanExport(u)) sb.AppendLine("Board lists show only your own items (your role cannot export).");
+        var areas = ClaudeConnectRules.Areas(u.Permissions);
+        sb.AppendLine("CMS areas you can work in from here: " + (areas.Count == 0 ? "none" : string.Join("; ", areas)) + ".");
+        if (u.Permissions.Contains("work.view"))
+        {
+            var boards = await OpenBoardsAsync(u);
+            sb.AppendLine("Boards you can open: " + (boards.Count == 0 ? "none" : string.Join(", ", boards.Select(b => $"{b.Name} ({b.Key})"))) + ".");
+            sb.AppendLine(CanEdit(u) ? "On the board you can change items, comment and add items." : "On the board you can look but not change anything.");
+            if (!CanExport(u)) sb.AppendLine("Board lists show only your own items (your role cannot export).");
+        }
         sb.AppendLine("Nothing can be deleted from Claude. Everything done here is saved under your name, marked via Claude.");
         sb.Append("Today is ").Append(Today().ToString("ddd d MMM yyyy", CultureInfo.InvariantCulture)).Append(" (India time).");
         return BoardToolResult.Ok(sb.ToString());

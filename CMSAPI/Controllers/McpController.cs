@@ -9,10 +9,11 @@ using Microsoft.AspNetCore.RateLimiting;
 
 namespace CMSAPI.Controllers;
 
-// The Daily Work Board for Claude: a Model Context Protocol server (streamable HTTP, JSON answers) at POST /mcp.
+// The NexEagle CMS for Claude: a Model Context Protocol server (streamable HTTP, JSON answers) at POST /mcp.
 // Each request carries the person's Claude token (OAuthController); without a live one the answer is 401 with
-// a pointer to the sign-in metadata, which is how Claude knows to ask the person to connect. The tools are in
-// WorkBoardTools and act as that person, with their permissions as of now.
+// a pointer to the sign-in metadata, which is how Claude knows to ask the person to connect. The tools come from
+// each CMS area (ICmsToolSet: the board, the Health Wiki, Keywords, Google, marketing) and act as that person,
+// with their permissions as of now: an area the role does not include lists no tools.
 [AllowAnonymous]
 [ApiController]
 [ApiExplorerSettings(IgnoreApi = true)]
@@ -22,19 +23,23 @@ public class McpController : ControllerBase
     public static readonly string[] Versions = { "2025-06-18", "2025-03-26", "2024-11-05" };
 
     private const string Instructions =
-        "The NexEagle CMS Daily Work Board, as the signed-in team member. Start with whoami. Refer to items by key (CON-12). " +
-        "Ask before moving an item to a Done column or giving it to someone else. Nothing can be deleted from here; " +
+        "The NexEagle CMS, as the signed-in team member: the Daily Work Board, the Doctor Dekho Health Wiki, Keywords and SEO, " +
+        "Google and marketing, as far as their role allows. Start with whoami. " +
+        "Board: refer to items by key (CON-12); ask before moving an item to Done or giving it to someone else. " +
+        "Health Wiki: write drafts only, accurate and cautious, with sources, never inventing facts, studies or doctors; run wiki_seo_check " +
+        "against the phrase people search for (use keywords to find it) and link to Doctor Dekho doctor pages; ask before wiki_send_for_review. " +
+        "Only a verified doctor or an editor approves and publishes. Nothing can be deleted or sent to customers from here; " +
         "everything is saved under the person's name, marked via Claude.";
 
     private readonly IClaudeConnectService _connect;
-    private readonly WorkBoardTools _tools;
+    private readonly IEnumerable<ICmsToolSet> _areas;
     private readonly IConfiguration _config;
     private readonly ILogger<McpController> _log;
 
-    public McpController(IClaudeConnectService connect, WorkBoardTools tools, IConfiguration config, ILogger<McpController> log)
+    public McpController(IClaudeConnectService connect, IEnumerable<ICmsToolSet> areas, IConfiguration config, ILogger<McpController> log)
     {
         _connect = connect;
-        _tools = tools;
+        _areas = areas;
         _config = config;
         _log = log;
     }
@@ -89,7 +94,7 @@ public class McpController : ControllerBase
                 {
                     ["protocolVersion"] = version,
                     ["capabilities"] = new JsonObject { ["tools"] = new JsonObject { ["listChanged"] = false } },
-                    ["serverInfo"] = new JsonObject { ["name"] = "nexeagle-cms-work-board", ["title"] = "NexEagle CMS — Daily Work Board", ["version"] = "1.0.0" },
+                    ["serverInfo"] = new JsonObject { ["name"] = "nexeagle-cms", ["title"] = "NexEagle CMS", ["version"] = "2.0.0" },
                     ["instructions"] = Instructions,
                 });
             }
@@ -98,7 +103,7 @@ public class McpController : ControllerBase
             case "tools/list":
             {
                 var list = new JsonArray();
-                foreach (var t in WorkBoardTools.List(user))
+                foreach (var t in _areas.SelectMany(a => a.List(user)))
                     list.Add(new JsonObject
                     {
                         ["name"] = t.Name,
@@ -123,7 +128,13 @@ public class McpController : ControllerBase
                 var name = n.GetString()!;
                 var args = prms.TryGetProperty("arguments", out var a) ? a : default;
                 BoardToolResult r;
-                try { r = await _tools.CallAsync(user, name, args); }
+                var area = _areas.FirstOrDefault(a => a.Handles(name));
+                try
+                {
+                    r = area == null
+                        ? BoardToolResult.Fail("There is no tool called " + name + ". Deleting and sending are not possible from Claude.")
+                        : await area.CallAsync(user, name, args);
+                }
                 catch (Exception e)
                 {
                     _log.LogError(e, "Claude tool {Tool} failed for {User}", name, user.UserId);
