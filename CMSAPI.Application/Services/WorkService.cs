@@ -508,6 +508,7 @@ public class WorkService : IWorkService
             AuthorUserId = actorUserId,
             Body = body,
             CreatedAt = DateTime.UtcNow,
+            Via = WorkOrigin.Via,
         };
         await _repo.AddCommentAsync(comment);
 
@@ -600,6 +601,7 @@ public class WorkService : IWorkService
                 OldValue = h.OldValue,
                 NewValue = h.NewValue,
                 CreatedAt = Utc(h.CreatedAt),
+                Via = h.Via,
             })
             .ToList();
         return detail;
@@ -658,6 +660,7 @@ public class WorkService : IWorkService
         AuthorName = NameOf(names, c.AuthorUserId) ?? "Someone",
         Body = c.Body,
         CreatedAt = Utc(c.CreatedAt),
+        Via = c.Via,
     };
 
     private static WorkProjectDto MapProject(WorkProject p, List<WorkStatus> statuses) => new WorkProjectDto
@@ -701,6 +704,7 @@ public class WorkService : IWorkService
             OldValue = Shorten(before),
             NewValue = Shorten(after),
             CreatedAt = at,
+            Via = WorkOrigin.Via,
         };
 
     private async Task<bool> IsKnownUserAsync(Guid userId)

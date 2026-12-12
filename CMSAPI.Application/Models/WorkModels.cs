@@ -192,6 +192,8 @@ public class WorkCommentDto
     public DateTime CreatedAt { get; set; }
     /// <summary>People tagged in the comment.</summary>
     public List<Guid> MentionUserIds { get; set; } = new List<Guid>();
+    /// <summary>'claude' when written through Claude, else null.</summary>
+    public string? Via { get; set; }
 }
 
 public class WorkHistoryDto
@@ -202,6 +204,8 @@ public class WorkHistoryDto
     public string? OldValue { get; set; }
     public string? NewValue { get; set; }
     public DateTime CreatedAt { get; set; }
+    /// <summary>'claude' when the change came through Claude, else null.</summary>
+    public string? Via { get; set; }
 }
 
 /// <summary>Everything the item page shows.</summary>
