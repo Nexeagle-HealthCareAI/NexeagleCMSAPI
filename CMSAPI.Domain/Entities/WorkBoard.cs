@@ -110,6 +110,8 @@ public class WorkItemComment
     public string Body { get; set; } = string.Empty;
     public bool IsDeleted { get; set; }
     public DateTime CreatedAt { get; set; }
+    /// <summary>'claude' when written through Claude (40_CMSDatabase_Claude_Connector.sql); null from the CMS itself.</summary>
+    public string? Via { get; set; }
 }
 
 /// <summary>One changed field on an item.</summary>
@@ -122,6 +124,8 @@ public class WorkItemHistory
     public string? OldValue { get; set; }
     public string? NewValue { get; set; }
     public DateTime CreatedAt { get; set; }
+    /// <summary>'claude' when the change came through Claude; null from the CMS itself.</summary>
+    public string? Via { get; set; }
 }
 
 /// <summary>When a person was last on the board (29_CMSDatabase_WorkActivity.sql).</summary>

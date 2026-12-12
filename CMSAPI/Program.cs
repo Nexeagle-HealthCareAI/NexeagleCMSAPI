@@ -92,6 +92,21 @@ builder.Services.AddRateLimiter(options =>
         Window = TimeSpan.FromMinutes(1),
         QueueLimit = 0,
     }));
+    // Claude on the Daily Work Board: sign-in endpoints, and the connector (one person's Claude, so per token).
+    options.AddPolicy("ClaudeOAuth", ctx => RateLimitPartition.GetFixedWindowLimiter(ClientKey(ctx), _ => new FixedWindowRateLimiterOptions
+    {
+        PermitLimit = 30,
+        Window = TimeSpan.FromMinutes(1),
+        QueueLimit = 0,
+    }));
+    options.AddPolicy("ClaudeMcp", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Request.Headers.Authorization.ToString() is { Length: > 0 } auth ? "t:" + auth.GetHashCode() : ClientKey(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 120,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
@@ -206,6 +221,14 @@ builder.Services.AddScoped<IWorkAccessService, CMSAPI.Data.Services.WorkAccessSe
 builder.Services.AddScoped<IWorkActivityService, CMSAPI.Data.Services.WorkActivityService>();
 builder.Services.AddScoped<IWorkMentionService, CMSAPI.Data.Services.WorkMentionService>();
 builder.Services.AddScoped<IWorkChatService, CMSAPI.Data.Services.WorkChatService>();
+// Claude on the Daily Work Board: sign-in, connections, and the board as tools (40_CMSDatabase_Claude_Connector.sql).
+builder.Services.AddSingleton(new CMSAPI.Data.Services.ClaudeConnectSettings
+{
+    RedirectHosts = (builder.Configuration["Claude:RedirectHosts"] ?? string.Join(",", CMSAPI.Application.Services.ClaudeConnectRules.DefaultRedirectHosts))
+        .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+});
+builder.Services.AddScoped<IClaudeConnectService, CMSAPI.Data.Services.ClaudeConnectService>();
+builder.Services.AddScoped<CMSAPI.Application.Services.WorkBoardTools>();
 // Docs tab: uploaded files go to the S3-compatible store (MinIO / E2E Object Storage) when all three
 // settings are there; without them pages still work and uploads are refused with a clear message.
 // The deploy workflow writes them (Storage__PublicBaseUrl, Storage__Minio__AccessKey, __SecretKey).

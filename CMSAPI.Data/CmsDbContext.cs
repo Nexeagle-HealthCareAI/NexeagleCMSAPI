@@ -32,6 +32,9 @@ public class CmsDbContext : DbContext
     public DbSet<CmsUserPermission> CmsUserPermissions => Set<CmsUserPermission>();
     public DbSet<CmsUserPhoto> CmsUserPhotos => Set<CmsUserPhoto>();
     public DbSet<CmsRefreshToken> CmsRefreshTokens => Set<CmsRefreshToken>();
+    public DbSet<CmsOAuthClient> CmsOAuthClients => Set<CmsOAuthClient>();
+    public DbSet<CmsOAuthCode> CmsOAuthCodes => Set<CmsOAuthCode>();
+    public DbSet<CmsAppConnection> CmsAppConnections => Set<CmsAppConnection>();
     public DbSet<CmsOtp> CmsOtps => Set<CmsOtp>();
     public DbSet<CmsPartner> CmsPartners => Set<CmsPartner>();
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
@@ -337,6 +340,36 @@ public class CmsDbContext : DbContext
             e.HasKey(x => x.CommentId);
             e.Property(x => x.CommentId).ValueGeneratedNever();
             e.Property(x => x.Body).IsRequired();
+            e.Property(x => x.Via).HasMaxLength(20);
+        });
+
+        // Claude on the Daily Work Board (40_CMSDatabase_Claude_Connector.sql)
+        b.Entity<CmsOAuthClient>(e =>
+        {
+            e.ToTable("CmsOAuthClients");
+            e.HasKey(x => x.ClientId);
+            e.Property(x => x.ClientId).HasMaxLength(100).ValueGeneratedNever();
+            e.Property(x => x.ClientName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.RedirectUris).HasMaxLength(2000).IsRequired();
+        });
+        b.Entity<CmsOAuthCode>(e =>
+        {
+            e.ToTable("CmsOAuthCodes");
+            e.HasKey(x => x.CodeHash);
+            e.Property(x => x.CodeHash).HasMaxLength(64).ValueGeneratedNever();
+            e.Property(x => x.ClientId).HasMaxLength(100).IsRequired();
+            e.Property(x => x.RedirectUri).HasMaxLength(500).IsRequired();
+            e.Property(x => x.CodeChallenge).HasMaxLength(128).IsRequired();
+        });
+        b.Entity<CmsAppConnection>(e =>
+        {
+            e.ToTable("CmsAppConnections");
+            e.HasKey(x => x.ConnectionId);
+            e.Property(x => x.ConnectionId).ValueGeneratedNever();
+            e.Property(x => x.ClientId).HasMaxLength(100).IsRequired();
+            e.Property(x => x.AppName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.AccessTokenHash).HasMaxLength(64).IsRequired();
+            e.Property(x => x.RefreshTokenHash).HasMaxLength(64).IsRequired();
         });
 
         b.Entity<WorkItemHistory>(e =>
@@ -347,6 +380,7 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Field).HasMaxLength(40).IsRequired();
             e.Property(x => x.OldValue).HasMaxLength(400);
             e.Property(x => x.NewValue).HasMaxLength(400);
+            e.Property(x => x.Via).HasMaxLength(20);
         });
 
         b.Entity<CmsPartner>(e =>
