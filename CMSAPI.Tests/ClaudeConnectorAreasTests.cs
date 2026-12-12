@@ -85,6 +85,16 @@ public class ClaudeConnectorAreasTests
         Assert.True(names.Count > 30, string.Join(", ", names));
     }
 
+    [Fact]
+    public async Task Conditions_are_listed_by_their_address()
+    {
+        var r = await new HealthWikiTools(new FakeWiki(), new FakeKeywords()).CallAsync(Person("health-wiki.manage"), "wiki_conditions", Args(new { }));
+        Assert.False(r.IsError, r.Text);
+        Assert.Contains("- kidney-stones", r.Text);
+        Assert.Contains("- piles", r.Text);
+        Assert.DoesNotContain("- ·", r.Text);
+    }
+
     // ── Health Wiki ─────────────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -211,6 +221,8 @@ public class ClaudeConnectorAreasTests
                     ? new HealthWikiProxyResponse { Success = true, Data = JsonNode.Parse(a.ToJsonString()) }
                     : HealthWikiProxyResponse.Fail(404, "Article not found."));
             }
+            if (path == "internal/health-wiki/conditions")
+                return Task.FromResult(new HealthWikiProxyResponse { Success = true, Data = JsonNode.Parse("""["kidney-stones","piles"]""") });
             if (path == "internal/health-wiki/contributors")
                 return Task.FromResult(new HealthWikiProxyResponse
                 {
