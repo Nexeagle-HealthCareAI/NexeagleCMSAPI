@@ -59,6 +59,42 @@ public class ClaudeConnectorAreasTests
         Assert.DoesNotContain("add_to_content_plan", keywords.List(Person("keywords.view")).Select(t => t.Name));
     }
 
+    private static WorkBoardTools Board() { var w = new ClaudeConnectorTests.FakeWork(); return new WorkBoardTools(w, new ClaudeConnectorTests.FakeAccess(), new ClaudeConnectorTests.FakeMentions(w)); }
+
+    // tools/list builds every tool's schema into one answer; a field shared between tools must not break it.
+    [Fact]
+    public void The_whole_tool_list_builds_for_a_role_with_every_area()
+    {
+        var everyone = Person("work.view", "work.edit", "health-wiki.manage", "keywords.view", "keywords.edit", "google.view", "marketing.view", "whatsapp.view");
+        var areas = new ICmsToolSet[]
+        {
+            Board(),
+            new HealthWikiTools(new FakeWiki(), new FakeKeywords()),
+            new KeywordTools(new FakeKeywords()),
+            new GoogleTools(null!, null!, null!),
+            new MarketingTools(null!, null!),
+        };
+        var list = new JsonArray();
+        foreach (var t in areas.SelectMany(a => a.List(everyone)))
+            list.Add(new JsonObject { ["name"] = t.Name, ["inputSchema"] = JsonNode.Parse(t.InputSchema.ToJsonString()) });
+        var names = list.Select(n => n!["name"]!.GetValue<string>()).ToList();
+        Assert.Equal(names.Count, names.Distinct().Count());
+        Assert.Contains("google_overview", names);
+        Assert.Contains("google_pages", names);
+        Assert.Contains("whatsapp_broadcasts", names);
+        Assert.True(names.Count > 30, string.Join(", ", names));
+    }
+
+    [Fact]
+    public async Task Conditions_are_listed_by_their_address()
+    {
+        var r = await new HealthWikiTools(new FakeWiki(), new FakeKeywords()).CallAsync(Person("health-wiki.manage"), "wiki_conditions", Args(new { }));
+        Assert.False(r.IsError, r.Text);
+        Assert.Contains("- kidney-stones", r.Text);
+        Assert.Contains("- piles", r.Text);
+        Assert.DoesNotContain("- ·", r.Text);
+    }
+
     // ── Health Wiki ─────────────────────────────────────────────────────────────────────────────
 
     [Fact]
@@ -152,6 +188,10 @@ public class ClaudeConnectorAreasTests
         };
         var checks = HealthWikiSeo.Run(good, "kidney stone symptoms");
         Assert.Equal(2, HealthWikiSeo.DoctorDekhoLinks(good.Content));
+        // The whole article is counted, not only its opening (about 2,000 words in sentences of about 7).
+        Assert.True(HealthWikiSeo.Words(good.Content) > 1500, HealthWikiSeo.Words(good.Content).ToString());
+        Assert.True(checks.Single(c => c.Name == "Depth").Pass, checks.Single(c => c.Name == "Depth").Advice);
+        Assert.True(checks.Single(c => c.Name == "Easy to read").Pass, checks.Single(c => c.Name == "Easy to read").Advice);
         Assert.All(new[] { "Keyword in the title", "Keyword in the description", "Keyword early", "Links to Doctor Dekho", "Sources", "Questions answered", "Keyword in the address" },
             n => Assert.True(checks.Single(c => c.Name == n).Pass, n));
 
@@ -185,6 +225,8 @@ public class ClaudeConnectorAreasTests
                     ? new HealthWikiProxyResponse { Success = true, Data = JsonNode.Parse(a.ToJsonString()) }
                     : HealthWikiProxyResponse.Fail(404, "Article not found."));
             }
+            if (path == "internal/health-wiki/conditions")
+                return Task.FromResult(new HealthWikiProxyResponse { Success = true, Data = JsonNode.Parse("""["kidney-stones","piles"]""") });
             if (path == "internal/health-wiki/contributors")
                 return Task.FromResult(new HealthWikiProxyResponse
                 {

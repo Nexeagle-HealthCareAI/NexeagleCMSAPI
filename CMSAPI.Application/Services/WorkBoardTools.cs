@@ -542,7 +542,8 @@ public class WorkBoardTools : ICmsToolSet
         var required = new JsonArray();
         foreach (var p in props)
         {
-            properties[p.Name] = p.Schema;
+            // A schema shared between tools (one 'from' field for every Google tool, say) is copied, since a JSON node can have only one parent.
+            properties[p.Name] = p.Schema.Parent is null ? p.Schema : p.Schema.DeepClone();
             if (p.Required) required.Add(p.Name);
         }
         var schema = new JsonObject { ["type"] = "object", ["properties"] = properties, ["additionalProperties"] = false };

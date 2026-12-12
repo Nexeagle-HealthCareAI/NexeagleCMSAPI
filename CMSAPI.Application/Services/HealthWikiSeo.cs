@@ -32,7 +32,11 @@ public static class HealthWikiSeo
     private static readonly Regex Sentence = new Regex(@"[.!?।]+\s", RegexOptions.Compiled);
 
     /// <summary>Lower case, single spaces, letters and digits only (Indian scripts keep their vowel signs).</summary>
-    public static string Plain(string? text) => KeywordText.Normalize(text);
+    /// Not KeywordText.Normalize: that one cuts at 300 characters, which suits a search phrase but not a whole article.
+    public static string Plain(string? text) =>
+        NotWord.Replace((text ?? string.Empty).Normalize(System.Text.NormalizationForm.FormC).ToLowerInvariant(), " ").Trim();
+
+    private static readonly Regex NotWord = new Regex(@"[^\p{L}\p{M}\p{N}]+", RegexOptions.Compiled);
 
     public static int Words(string? text) => KeywordText.Words(Plain(text)).Length;
 

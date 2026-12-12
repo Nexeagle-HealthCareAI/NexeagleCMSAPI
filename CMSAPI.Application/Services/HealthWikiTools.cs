@@ -168,7 +168,11 @@ public class HealthWikiTools : ICmsToolSet
         if (!r.Success) return BoardToolResult.Fail(r.Message ?? "The Health Wiki did not answer.");
         var rows = ListOf(r.Data, "conditions");
         if (rows.Count == 0) return Json("Conditions:", r.Data);
-        return BoardToolResult.Ok("Conditions (address · name):\n" + string.Join("\n", rows.Where(c => c != null).Select(c => $"- {Text(c, "slug")} · {Text(c, "name")}{Text(c, "title")}")));
+        // 1HMSAPI gives the addresses as plain strings; an object (slug, name) is read too.
+        var lines = rows.Where(c => c != null).Select(c => c is JsonValue v && v.TryGetValue<string>(out var slug)
+            ? $"- {slug}"
+            : $"- {Text(c, "slug")}{(Text(c, "name") + Text(c, "title")) switch { "" => "", var n => " · " + n }}");
+        return BoardToolResult.Ok($"{rows.Count} conditions (use the address as related_condition):\n" + string.Join("\n", lines));
     }
 
     /// <summary>Verified doctors only, and never their phone, email or registration details.</summary>
