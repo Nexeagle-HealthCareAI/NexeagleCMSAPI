@@ -24,12 +24,10 @@ namespace CMSAPI.Controllers;
 public class DocsController : ControllerBase
 {
     private readonly IDocsService _service;
-    private readonly IOfficeService _office;
 
-    public DocsController(IDocsService service, IOfficeService office)
+    public DocsController(IDocsService service)
     {
         _service = service;
-        _office = office;
     }
 
     private DocsActor Actor
@@ -133,6 +131,26 @@ public class DocsController : ControllerBase
         return Reply(await _service.UploadAsync(Actor, folderId, file.FileName, file.ContentType, file.Length, stream));
     }
 
+    // A Word or Excel file edited in the CMS, saved as its next version. multipart/form-data: file, and
+    // baseVersion (the version that was opened). 409 when someone has saved a newer one since.
+    [HttpPut("{id:guid}/file")]
+    [RequestSizeLimit(27_000_000)]
+    [RequestFormLimits(MultipartBodyLengthLimit = 27_000_000)]
+    public async Task<IActionResult> SaveFile(Guid id, [FromForm] int? baseVersion, IFormFile? file)
+    {
+        if (file == null || file.Length == 0)
+            return BadRequest(new { success = false, message = "Nothing was sent to save." });
+
+        await using var stream = file.OpenReadStream();
+        var head = new byte[4];
+        var read = await stream.ReadAsync(head.AsMemory(0, 4));
+        if (read < 4 || !DocsRules.LooksLikeOfficeFile(head))
+            return BadRequest(new { success = false, message = "That is not a Word or Excel file, so it was not saved." });
+        stream.Seek(0, SeekOrigin.Begin);
+
+        return Reply(await _service.SaveEditedFileAsync(Actor, id, stream, file.Length, baseVersion, "Edited in the CMS"));
+    }
+
     // The file itself. ?versionId= gives an earlier version. Sent as a download so a browser never
     // runs it; the web app reads it and shows PDFs and images in its own preview.
     [HttpGet("{id:guid}/file")]
@@ -145,17 +163,6 @@ public class DocsController : ControllerBase
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers["Cache-Control"] = "private, no-store";
         return File(result.Data.Content, result.Data.ContentType, result.Data.FileName);
-    }
-
-    // Settings for opening a Word, Excel or PowerPoint file in the document editor (ONLYOFFICE),
-    // signed so the browser cannot change them. ?edit=true asks to edit (docs.edit); ?embedded=true is
-    // the small preview inside the document page. 503 when the editor is not set up: the web app then
-    // falls back to its own preview. Download and print in the editor follow work.export.
-    [HttpGet("{id:guid}/office")]
-    public async Task<IActionResult> Office(Guid id, [FromQuery] bool edit = false, [FromQuery] bool embedded = false)
-    {
-        var apiBase = $"{Request.Scheme}://{Request.Host}{Request.PathBase}";
-        return Reply(await _office.OpenAsync(Actor, id, new OfficeOpenRequest { Edit = edit, Embedded = embedded }, Has("work.export"), apiBase));
     }
 
     [HttpDelete("{id:guid}")]
