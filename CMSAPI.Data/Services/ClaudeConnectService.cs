@@ -92,7 +92,7 @@ public class ClaudeConnectService : IClaudeConnectService
             AppName = client.ClientName,
             RedirectHost = new Uri(redirectUri).Host,
             UserName = user.FullName,
-            Allowed = permissions.Contains(ClaudeConnectRules.ClaudePermission) && permissions.Contains("work.view"),
+            Allowed = ClaudeConnectRules.MayConnect(permissions),
             Boards = boards,
             CanDo = can,
             NeverDo = never,
@@ -109,8 +109,8 @@ public class ClaudeConnectService : IClaudeConnectService
         var user = await _auth.GetUserByIdAsync(userId);
         if (user == null || !user.IsActive) return WorkResult<ConnectAllowResponse>.Fail(403, "Your account is switched off.");
         var permissions = await _auth.GetEffectivePermissionsAsync(userId);
-        if (!permissions.Contains(ClaudeConnectRules.ClaudePermission) || !permissions.Contains("work.view"))
-            return WorkResult<ConnectAllowResponse>.Fail(403, "Your role does not include using the board from Claude. Ask an admin.");
+        if (!ClaudeConnectRules.MayConnect(permissions))
+            return WorkResult<ConnectAllowResponse>.Fail(403, "Your role does not include using the CMS from Claude. Ask an admin.");
 
         var code = ClaudeConnectRules.NewSecret("nxc_");
         var now = DateTime.UtcNow;
@@ -203,7 +203,7 @@ public class ClaudeConnectService : IClaudeConnectService
         if (user == null || !user.IsActive) return null;
         // Permissions are read now, not when Claude was connected: taking a role away applies at once.
         var permissions = (await _auth.GetEffectivePermissionsAsync(user.UserId)).ToHashSet();
-        if (!permissions.Contains(ClaudeConnectRules.ClaudePermission) || !permissions.Contains("work.view")) return null;
+        if (!ClaudeConnectRules.MayConnect(permissions)) return null;
 
         if (connection.LastUsedAt == null || now - connection.LastUsedAt.Value > ClaudeConnectRules.TouchEvery)
         {
