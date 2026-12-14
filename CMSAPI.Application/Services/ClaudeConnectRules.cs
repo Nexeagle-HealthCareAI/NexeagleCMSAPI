@@ -91,7 +91,7 @@ public static class ClaudeConnectRules
             areas.Add(permissions.Contains("whatsapp.reply") ? "WhatsApp enquiries (stages, set answers) and broadcasts" : "WhatsApp enquiries and broadcasts (read only)");
         if (permissions.Contains("social.view"))
             areas.Add(permissions.Contains("social.reply") ? "Facebook & Instagram enquiries (stages, set answers)" : "Facebook & Instagram enquiries (read only)");
-        if (permissions.Contains("website.view")) areas.Add(permissions.Contains("website.edit") ? "Manage Website (coverage, fix list, page text drafts)" : "Manage Website (read only)");
+        if (permissions.Contains("website.view")) areas.Add(permissions.Contains("website.edit") ? "Manage Website (coverage, fix list, page text drafts, ranks per town, site health, AI search checks, Hindi condition names)" : "Manage Website (read only: coverage, ranks per town, site health, AI search)");
         if (permissions.Contains("brand.view")) areas.Add(permissions.Contains("brand.write") ? "Brand Studio (question bank, answer and post drafts)" : "Brand Studio (read only)");
         return areas;
     }

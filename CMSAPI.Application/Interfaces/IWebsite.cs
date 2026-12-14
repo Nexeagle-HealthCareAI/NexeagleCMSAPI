@@ -43,6 +43,8 @@ public interface IWebsiteFetcher
     /// <summary>Every page address in the site's sitemap (paths), or an error.</summary>
     Task<(List<string> Paths, string? Error)> SitemapAsync(string site, CancellationToken ct = default);
     Task<(int Status, string Html, long Milliseconds, string? Error)> PageAsync(string url, CancellationToken ct = default);
+    /// <summary>Google PageSpeed Insights for a page on phones (performance only), as Google's JSON, or null when it could not be reached.</summary>
+    Task<string?> PageSpeedAsync(string url, CancellationToken ct = default);
 }
 
 /// <summary>

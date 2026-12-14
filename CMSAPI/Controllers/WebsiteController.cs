@@ -8,7 +8,8 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace CMSAPI.Controllers;
 
-// CMS → Marketing → Manage Website: places served, page text, coverage, fix list, today and page check.
+// CMS → Marketing → Manage Website: places served, page text, coverage, fix list, today and page check; doctors (script 48);
+// the SEO monitor: ranks per town, site health, AI search, weekly reports and Hindi condition names (script 50).
 // Every route needs website.view; drafts need website.edit; applying text and changing places need website.publish
 // (checked in the service). Plan: claude/cms-marketing-tab-plan.md. Tables: 42_CMSDatabase_Manage_Website.sql.
 [Authorize]
@@ -109,4 +110,40 @@ public class WebsiteController : ControllerBase
         var n = await doctors.RefreshAsync(ct);
         return Ok(new { success = true, data = n, message = n == 0 ? "Doctor Dekho could not be read; try again later." : $"{n} doctors read." });
     }
+
+    // ── SEO monitor (script 50) ─────────────────────────────────────────────
+
+    [HttpGet("seo/ranks")]
+    public async Task<IActionResult> Ranks([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) => Data(await seo.RanksAsync(site, ct));
+
+    [HttpGet("seo/health")]
+    public async Task<IActionResult> Health([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) => Data(await seo.HealthAsync(site, ct));
+
+    [HttpPost("seo/health/read")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> ReadPages([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct)
+    {
+        var n = await seo.ReadPagesAsync(site ?? "doctordekho", 60, ct);
+        return Ok(new { success = true, data = n, message = n == 0 ? "The sitemap could not be read; try again later." : $"{n} pages read. The rest are read in the background each night." });
+    }
+
+    [HttpGet("seo/ai")]
+    public async Task<IActionResult> Ai([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) => Data(await seo.AiAsync(site, ct));
+
+    [HttpPost("seo/ai/checks")]
+    public async Task<IActionResult> AiCheck([FromServices] ISeoMonitorService seo, [FromBody] AiCheckSave save, CancellationToken ct) =>
+        Reply(await seo.SaveAiCheckAsync(Actor, save, false, ct));
+
+    [HttpGet("seo/reports")]
+    public async Task<IActionResult> Reports([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) => Data(await seo.ReportsAsync(site, ct));
+
+    [HttpPost("seo/reports")]
+    public async Task<IActionResult> MakeReport([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) => Reply(await seo.MakeReportAsync(Actor, site, ct));
+
+    [HttpGet("seo/conditions")]
+    public async Task<IActionResult> Conditions([FromServices] ISeoMonitorService seo, CancellationToken ct) => Data(await seo.ConditionNamesAsync(ct));
+
+    [HttpPut("seo/conditions/{slug}")]
+    public async Task<IActionResult> SaveCondition([FromServices] ISeoMonitorService seo, string slug, [FromBody] ConditionNameSave save, CancellationToken ct) =>
+        Reply(await seo.SaveConditionNameAsync(Actor, slug, save, ct));
 }

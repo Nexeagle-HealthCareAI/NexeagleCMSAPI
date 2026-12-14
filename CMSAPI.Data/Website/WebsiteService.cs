@@ -18,9 +18,10 @@ public class WebsiteService : IWebsiteService
     private readonly IMemoryCache _cache;
     private readonly IConfiguration _config;
     private readonly Func<DateTime> _now;
+    private readonly ISeoMonitorService? _seo;
 
-    public WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config)
-        : this(db, fetch, keywords, cache, config, () => DateTime.UtcNow) { }
+    public WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config, ISeoMonitorService? seo = null)
+        : this(db, fetch, keywords, cache, config, () => DateTime.UtcNow) { _seo = seo; }
 
     internal WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config, Func<DateTime> now)
     {
@@ -446,7 +447,14 @@ public class WebsiteService : IWebsiteService
         var fixes = await FixListAsync(s, ct);
         var places = await _db.SitePlaces.AsNoTracking().Where(p => p.Site == s && p.IsActive && p.Area == null).CountAsync(ct);
         var coverage = s == "doctordekho" ? await CoverageAsync(s, ct) : null;
-        var tasks = fixes.Take(8).ToList();
+        // One ranked to-do list: the fix list, the keyword opportunities and the SEO monitor's items (drops, site health, AI search,
+        // reviews, indexing, doctor pages, Hindi names), most urgent first and the busiest first within each level.
+        var tasks = fixes.ToList();
+        if (_seo != null)
+        {
+            try { tasks.AddRange(await _seo.TasksAsync(s, ct)); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { tasks.Add(new FixItemDto { Kind = "monitor", Priority = 3, Title = "The SEO monitor could not be read", Detail = ex.Message, Action = "Try again later." }); }
+        }
         // Keyword opportunities, with the searches they cover.
         foreach (var o in overview.Opportunities.Take(5))
             tasks.Add(new FixItemDto
@@ -460,7 +468,7 @@ public class WebsiteService : IWebsiteService
             Site = s, Impressions = overview.Impressions, PreviousImpressions = overview.PreviousImpressions, Clicks = overview.Clicks,
             Position = overview.Position, DraftsWaiting = fixes.Count(f => f.Kind == "draft-waiting"), PlacesServed = places,
             PlacesWithoutPages = coverage?.Rows.Count(r => r.Area == null && r.Served && r.Pages == 0 && r.ConditionPages == 0) ?? 0,
-            Tasks = tasks,
+            Tasks = SeoRules.Rank(tasks, 25),
         };
     }
 

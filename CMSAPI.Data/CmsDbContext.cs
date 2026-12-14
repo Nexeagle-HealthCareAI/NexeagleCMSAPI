@@ -64,6 +64,12 @@ public class CmsDbContext : DbContext
     public DbSet<WaAutoRulesRow> WaAutoRules => Set<WaAutoRulesRow>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
+    public DbSet<SeoPage> SeoPages => Set<SeoPage>();
+    public DbSet<SeoUptimeCheck> SeoUptime => Set<SeoUptimeCheck>();
+    public DbSet<SeoVital> SeoVitals => Set<SeoVital>();
+    public DbSet<SeoReport> SeoReports => Set<SeoReport>();
+    public DbSet<SeoAiCheck> SeoAiChecks => Set<SeoAiCheck>();
+    public DbSet<SiteConditionName> SiteConditionNames => Set<SiteConditionName>();
     public DbSet<BrandQuestion> BrandQuestions => Set<BrandQuestion>();
     public DbSet<GoogleReview> GoogleReviews => Set<GoogleReview>();
     public DbSet<DoctorPresence> DoctorPresence => Set<DoctorPresence>();
@@ -1189,6 +1195,18 @@ public class CmsDbContext : DbContext
             e.Property(x => x.About).HasMaxLength(139);
             e.Property(x => x.Description).HasMaxLength(750);
         });
+        b.Entity<SeoPage>(e =>
+        {
+            e.ToTable("SeoPages");
+            e.HasKey(x => new { x.Site, x.Path });
+            e.Property(x => x.Site).HasMaxLength(20);
+            e.Property(x => x.Path).HasMaxLength(400);
+        });
+        b.Entity<SeoUptimeCheck>(e => { e.ToTable("SeoUptime"); e.HasKey(x => x.UptimeId); });
+        b.Entity<SeoVital>(e => { e.ToTable("SeoVitals"); e.HasKey(x => new { x.Site, x.Path }); e.Property(x => x.Cls).HasPrecision(6, 3); });
+        b.Entity<SeoReport>(e => { e.ToTable("SeoReports"); e.HasKey(x => x.ReportId); });
+        b.Entity<SeoAiCheck>(e => { e.ToTable("SeoAiChecks"); e.HasKey(x => x.CheckId); });
+        b.Entity<SiteConditionName>(e => { e.ToTable("SiteConditionNames"); e.HasKey(x => new { x.Site, x.Slug }); });
         b.Entity<BrandChannel>(e =>
         {
             e.ToTable("BrandChannels");

@@ -57,4 +57,23 @@ public class WebsiteFetcher : IWebsiteFetcher
             return (0, string.Empty, sw.ElapsedMilliseconds, ex.Message);
         }
     }
+
+    public async Task<string?> PageSpeedAsync(string url, CancellationToken ct = default)
+    {
+        var key = _config["Google:PageSpeedApiKey"];
+        var api = "https://www.googleapis.com/pagespeedonline/v5/runPagespeed?strategy=mobile&category=performance&url=" + Uri.EscapeDataString(url)
+                  + (string.IsNullOrWhiteSpace(key) ? string.Empty : "&key=" + Uri.EscapeDataString(key));
+        try
+        {
+            using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(90));
+            using var req = new HttpRequestMessage(HttpMethod.Get, api);
+            using var res = await _http.SendAsync(req, cts.Token);
+            return await res.Content.ReadAsStringAsync(cts.Token);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
+    }
 }
