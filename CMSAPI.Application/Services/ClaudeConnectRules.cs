@@ -88,6 +88,7 @@ public static class ClaudeConnectRules
         if (permissions.Contains("google.view")) areas.Add("Google Search, Analytics and leads (read only)");
         if (permissions.Contains("marketing.view")) areas.Add("Sales leads (read only)");
         if (permissions.Contains("whatsapp.view")) areas.Add("WhatsApp broadcasts (read only)");
+        if (permissions.Contains("website.view")) areas.Add(permissions.Contains("website.edit") ? "Manage Website (coverage, fix list, page text drafts)" : "Manage Website (read only)");
         return areas;
     }
 
@@ -126,6 +127,13 @@ public static class ClaudeConnectRules
         if (permissions.Contains("google.view")) can.Add("See Google Search and Analytics figures and Google leads");
         if (permissions.Contains("marketing.view")) can.Add("See sales leads and their follow-ups");
         if (permissions.Contains("whatsapp.view")) can.Add("See WhatsApp broadcasts and how they did");
+        if (permissions.Contains("website.view"))
+        {
+            can.Add(permissions.Contains("website.edit")
+                ? "See how Doctor Dekho and the NexEagle website cover each town, check pages, and draft page text"
+                : "See how Doctor Dekho and the NexEagle website cover each town, and check pages");
+            never.Add("Put page text live or change the places a site serves: a person applies it in Manage Website");
+        }
 
         never.Add("Send WhatsApp messages, broadcasts or emails, or reply to anyone");
         never.Add("Spend money or change ads");

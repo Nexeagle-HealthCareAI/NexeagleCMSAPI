@@ -168,6 +168,9 @@ builder.Services.AddScoped<IGoogleOutcomesService, CMSAPI.Data.Google.GoogleOutc
 // Keywords: daily collection from Search Console, Ads, Keyword Planner, site search (plan: claude/keyword-content-engine-plan.md)
 builder.Services.AddScoped<IKeywordCollector, CMSAPI.Data.Keywords.KeywordCollector>();
 builder.Services.AddScoped<IKeywordsService, CMSAPI.Data.Keywords.KeywordsService>();
+// Marketing → Manage Website (places, page text, coverage, fix list, page check)
+builder.Services.AddHttpClient<IWebsiteFetcher, CMSAPI.Data.Website.WebsiteFetcher>(c => c.Timeout = TimeSpan.FromSeconds(20));
+builder.Services.AddScoped<IWebsiteService, CMSAPI.Data.Website.WebsiteService>();
 builder.Services.AddScoped<IWaWebhookService, CMSAPI.Data.WhatsApp.WaWebhookService>();
 builder.Services.AddScoped<IWaInboxService, CMSAPI.Data.WhatsApp.WaInboxService>();
 builder.Services.AddScoped<IWaContactService, CMSAPI.Data.WhatsApp.WaContactService>();
@@ -238,6 +241,7 @@ builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Appli
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.KeywordTools>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.GoogleTools>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.MarketingTools>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.WebsiteTools>();
 // Docs tab: uploaded files go to the S3-compatible store (MinIO / E2E Object Storage) when all three
 // settings are there; without them pages still work and uploads are refused with a clear message.
 // The deploy workflow writes them (Storage__PublicBaseUrl, Storage__Minio__AccessKey, __SecretKey).

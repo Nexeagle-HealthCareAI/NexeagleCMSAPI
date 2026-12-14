@@ -1,0 +1,215 @@
+#nullable enable
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using CMSAPI.Application.Interfaces;
+using CMSAPI.Application.Models;
+using CMSAPI.Application.Services;
+using Xunit;
+
+// Marketing → Manage Website: Doctor Dekho's addresses, coverage of the places served, the fix list, the page check,
+// and Claude's tools (drafts only, never live).
+public class WebsiteRulesTests
+{
+    [Fact]
+    public void Addresses_are_built_as_Doctor_Dekho_builds_them()
+    {
+        Assert.Equal("purnea-bihar", WebsiteRules.CityId("Purnea", "Bihar"));
+        Assert.Equal("khazanchi-haat", WebsiteRules.Slug("Khazanchi Haat"));
+        Assert.Equal("t-nagar", WebsiteRules.Slug("T. Nagar"));
+        Assert.Equal("/specialties/urology/purnea-bihar", WebsiteRules.NormalizePath("https://doctordekho.nexeagle.com/specialties/Urology/purnea-bihar/?x=1#top"));
+        Assert.Equal("/", WebsiteRules.NormalizePath("https://doctordekho.nexeagle.com"));
+        Assert.Equal("dr-asif-iqbal-neurology-purnea", WebsiteRules.DoctorBase("/doctors/dr-asif-iqbal-neurology-purnea--9b82c587-060b"));
+        Assert.Equal("dr-asif-iqbal-neurology-purnea", WebsiteRules.DoctorBase("/doctors/dr-asif-iqbal-neurology-purnea"));
+        Assert.Null(WebsiteRules.DoctorBase("/specialties/urology"));
+        Assert.Equal("Dr Md Taquedis Noori Urology Purnea", WebsiteRules.CleanName("Dr Md Taquedis Noori Urology Purnea  F7445125 Df8b 45D9 9441 Fc2a47208caa"));
+    }
+
+    [Fact]
+    public void A_sitemap_and_a_sitemap_index_are_read()
+    {
+        var xml = "<urlset><url><loc>https://doctordekho.nexeagle.com/specialties/urology/purnea-bihar</loc></url><url><loc> https://doctordekho.nexeagle.com/a?b=1&amp;c=2 </loc></url></urlset>";
+        Assert.Equal(new[] { "https://doctordekho.nexeagle.com/specialties/urology/purnea-bihar", "https://doctordekho.nexeagle.com/a?b=1&c=2" }, WebsiteRules.SitemapLocs(xml));
+        Assert.False(WebsiteRules.IsSitemapIndex(xml));
+        Assert.True(WebsiteRules.IsSitemapIndex("<sitemapindex><sitemap><loc>x</loc></sitemap></sitemapindex>"));
+    }
+
+    private static readonly List<WebsiteRules.Place> Seemanchal = new()
+    {
+        new() { City = "Purnea", State = "Bihar" },
+        new() { City = "Purnea", State = "Bihar", Area = "Line Bazar" },
+        new() { City = "Purnea", State = "Bihar", Area = "Madhubani" },
+        new() { City = "Katihar", State = "Bihar" },
+    };
+
+    [Fact]
+    public void Coverage_shows_each_place_its_pages_doctors_and_what_to_do()
+    {
+        var sitemap = new List<string>
+        {
+            "/specialties/urology", "/specialties/urology/purnea-bihar", "/specialties/urology/purnea-bihar/line-bazar",
+            "/specialties/neurology/purnea-bihar", "/conditions/kidney-stones/purnea-bihar",
+            "/doctors/dr-md-taquedis-noori-urology-purnea--f744", "/doctors/dr-asif-iqbal-neurology-purnea--9b82",
+        };
+        var stats = new Dictionary<string, PageStat>
+        {
+            ["/specialties/urology/purnea-bihar"] = new() { Impressions = 300, Clicks = 1, Position = 18m },
+            ["/doctors/dr-md-taquedis-noori-urology-purnea--f744"] = new() { Impressions = 600, Clicks = 2, Position = 19m },
+            ["/doctors/dr-asif-iqbal-neurology-purnea"] = new() { Impressions = 40, Clicks = 6, Position = 3m },
+        };
+        var c = WebsiteRules.Coverage("doctordekho", Seemanchal, sitemap, stats, new HashSet<string> { "/specialties/urology/purnea-bihar" });
+
+        Assert.Equal(new[] { "urology", "neurology" }, c.Specialties);
+        var purnea = c.Rows[0];
+        Assert.Equal(2, purnea.Pages);
+        Assert.Equal(1, purnea.ConditionPages);
+        Assert.Equal(2, purnea.Doctors);   // two distinct doctors name Purnea (the Asif Iqbal pages are one doctor)
+        Assert.Equal(940, purnea.Impressions);
+        Assert.Equal("page-two", purnea.Status);
+        Assert.True(purnea.Cells.Single(x => x.Specialty == "urology").HasPageText);
+
+        var lineBazar = c.Rows[1];
+        Assert.Null(lineBazar.Doctors);
+        Assert.Equal(1, lineBazar.Pages);
+        Assert.Equal("not-shown", lineBazar.Status);
+
+        Assert.Equal("no-pages", c.Rows[2].Status);           // Madhubani: no address names it yet
+        Assert.Contains("Madhubani", c.Rows[2].Advice);
+        Assert.Equal("no-doctors", c.Rows[3].Status);         // Katihar
+        Assert.Contains("Unclaimed doctors", c.Rows[3].Advice);
+    }
+
+    [Fact]
+    public void The_fix_list_puts_drafts_and_duplicate_doctors_first()
+    {
+        var stats = new Dictionary<string, PageStat>
+        {
+            ["/doctors/dr-asif-iqbal-neurology-purnea--9b82"] = new() { Impressions = 80, Clicks = 8, Position = 7.6m },
+            ["/doctors/dr-asif-iqbal-neurology-purnea"] = new() { Impressions = 34, Clicks = 1, Position = 31.6m },
+            ["/doctors/dr-md-taquedis-noori-urology-purnea--f744"] = new() { Impressions = 926, Clicks = 3, Position = 18.3m },
+            ["/"] = new() { Impressions = 60, Clicks = 0, Position = 4.5m },
+            ["/tiny"] = new() { Impressions = 5, Clicks = 0, Position = 15m },
+        };
+        var fixes = WebsiteRules.Fixes(new List<string>(), stats,
+            new[] { (Guid.NewGuid(), "Dr Md Taquedis Noori Urology Purnea  F7445125 Df8b"), (Guid.NewGuid(), "Kidney stones") },
+            new[] { ("/specialties/urology/purnea-bihar", (string?)"Tasquil Noori (via Claude)") }, null);
+
+        Assert.Equal("draft-waiting", fixes[0].Kind);
+        var dup = fixes.Single(f => f.Kind == "duplicate-doctor");
+        Assert.Equal(1, dup.Priority);
+        Assert.Equal("/doctors/dr-asif-iqbal-neurology-purnea--9b82", dup.Path);
+        Assert.Contains("Dr Asif Iqbal", dup.Title);
+        Assert.Contains(fixes, f => f.Kind == "page-two" && f.Path == "/doctors/dr-md-taquedis-noori-urology-purnea--f744");
+        Assert.Contains(fixes, f => f.Kind == "low-clicks" && f.Path == "/");
+        Assert.DoesNotContain(fixes, f => f.Path == "/tiny");
+        Assert.Equal(1, fixes.Count(f => f.Kind == "topic-name"));
+    }
+
+    [Fact]
+    public void The_page_check_reads_title_description_headings_schema_and_links()
+    {
+        var words = string.Join(" ", Enumerable.Repeat("Urologists in Purnia treat kidney stones and prostate problems.", 50));
+        var html = "<html><head><title>Best Urologist in Purnia | Book on Doctor Dekho</title>" +
+                   "<meta content=\"Find the best urologist in Purnia: kidney stones, prostate and urine problems. See timings, fees and book an appointment on Doctor Dekho.\" name=\"description\">" +
+                   "<link rel=\"canonical\" href=\"https://doctordekho.nexeagle.com/specialties/urology/purnea-bihar\"/>" +
+                   "<script type=\"application/ld+json\">{\"@context\":\"https://schema.org\",\"@graph\":[{\"@type\":\"ItemList\"},{\"@type\":[\"Physician\",\"MedicalBusiness\"]}]}</script>" +
+                   "<script>var x = 'not words';</script></head><body><h1>Urologists in Purnia</h1><h2>Questions</h2><p>" + words + "</p>" +
+                   string.Concat(Enumerable.Range(0, 6).Select(i => $"<a href=\"/doctors/d{i}\">d</a>")) + "<a href=\"https://example.com\">x</a></body></html>";
+        var c = WebsiteRules.CheckHtml("https://doctordekho.nexeagle.com/specialties/urology/purnea-bihar", 200, html, 900, "urologist in purnia");
+
+        Assert.Equal("Best Urologist in Purnia | Book on Doctor Dekho", c.Title);
+        Assert.StartsWith("Find the best urologist in Purnia", c.Description);
+        Assert.Equal(new[] { "ItemList", "Physician", "MedicalBusiness" }, c.SchemaTypes);
+        Assert.Equal(6, c.InternalLinks);
+        Assert.False(c.NoIndex);
+        Assert.True(c.Words > 300);
+        Assert.Equal(c.Checks.Count, c.Passed);
+
+        var bad = WebsiteRules.CheckHtml("https://doctordekho.nexeagle.com/x", 200,
+            "<title>X</title><meta name=\"robots\" content=\"noindex\"><link rel=\"canonical\" href=\"https://doctordekho.nexeagle.com/y\"><h1>a</h1><h1>b</h1>", 3000, null);
+        Assert.True(bad.NoIndex);
+        Assert.False(bad.Checks.Single(x => x.Name == "Canonical address").Pass);
+        Assert.False(bad.Checks.Single(x => x.Name == "One main heading").Pass);
+        Assert.False(bad.Checks.Single(x => x.Name == "Loads quickly").Pass);
+    }
+
+    [Fact]
+    public void Page_text_drafts_are_checked_and_questions_kept_tidy()
+    {
+        Assert.NotNull(WebsiteRules.DraftProblem(new PageTextSave { Path = "/x" }));
+        Assert.NotNull(WebsiteRules.DraftProblem(new PageTextSave { Path = "/x", Intro = "<script>alert(1)</script>" }));
+        Assert.Null(WebsiteRules.DraftProblem(new PageTextSave { Path = "/x", Title = "Urologist in Purnia" }));
+        var json = WebsiteRules.WriteFaq(new List<FaqItem> { new() { Q = " Where? ", A = " Line Bazar " }, new() { Q = "Empty", A = "" } });
+        var faq = WebsiteRules.ReadFaq(json);
+        Assert.Single(faq);
+        Assert.Equal("Where?", faq[0].Q);
+        Assert.Empty(WebsiteRules.ReadFaq("not json"));
+
+        var parsed = WebsiteTools.ParseFaq("Q: Is a kidney stone dangerous?\nA: Most pass on their own.\nSee a doctor if there is fever.\nQ: Fee?\nA: Ask the clinic.");
+        Assert.Equal(2, parsed.Count);
+        Assert.Equal("Most pass on their own. See a doctor if there is fever.", parsed[0].A);
+    }
+
+    // ── Claude's tools ──────────────────────────────────────────────────────
+
+    private static ConnectedUser Person(params string[] permissions) => new()
+    {
+        ConnectionId = Guid.NewGuid(), UserId = Guid.NewGuid(), FullName = "Tasquil Noori", Permissions = new HashSet<string>(permissions.Append("work.claude")),
+    };
+
+    private static JsonElement Args(object o) => JsonDocument.Parse(JsonSerializer.Serialize(o)).RootElement.Clone();
+
+    [Fact]
+    public async Task Claude_drafts_page_text_but_never_puts_it_live()
+    {
+        var fake = new FakeWebsite();
+        var tools = new WebsiteTools(fake);
+        Assert.Empty(tools.List(Person("work.view")));
+        Assert.DoesNotContain(tools.List(Person("website.view")), t => t.Name == "page_text_suggest");
+        var names = tools.List(Person("website.view", "website.edit")).Select(t => t.Name).ToList();
+        Assert.Contains("page_text_suggest", names);
+        Assert.DoesNotContain(names, n => n.Contains("apply") || n.Contains("publish") || n.Contains("delete") || n.Contains("place_add"));
+
+        var refused = await tools.CallAsync(Person("website.view"), "page_text_suggest", Args(new { path = "/x", title = "T" }));
+        Assert.True(refused.IsError);
+
+        var r = await tools.CallAsync(Person("website.view", "website.edit", "website.publish"), "page_text_suggest", Args(new
+        {
+            path = "/specialties/urology/purnea-bihar", title = "Urologist in Purnia: Book a Visit", faq = "Q: Where?\nA: Line Bazar.",
+        }));
+        Assert.False(r.IsError, r.Text);
+        var (actor, save) = fake.Drafts.Single();
+        Assert.False(actor.CanPublish);                         // even for someone who could publish in the CMS
+        Assert.Equal("Tasquil Noori (via Claude)", actor.Name);
+        Assert.Single(save.Faq!);
+        Assert.Contains("Nothing is live yet", r.Text);
+    }
+
+    private sealed class FakeWebsite : IWebsiteService
+    {
+        public readonly List<(WebsiteActor, PageTextSave)> Drafts = new();
+
+        public Task<WorkResult<PageTextDto>> SaveDraftAsync(WebsiteActor actor, PageTextSave save, CancellationToken ct = default)
+        {
+            Drafts.Add((actor, save));
+            return Task.FromResult(WorkResult<PageTextDto>.Success(new PageTextDto { Path = WebsiteRules.NormalizePath(save.Path) }));
+        }
+
+        public Task<List<SitePlaceDto>> PlacesAsync(string? site, CancellationToken ct = default) => Task.FromResult(new List<SitePlaceDto>());
+        public Task<WorkResult<SitePlaceDto>> CreatePlaceAsync(WebsiteActor actor, SitePlaceSave save, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<WorkResult<SitePlaceDto>> UpdatePlaceAsync(WebsiteActor actor, Guid placeId, SitePlaceSave save, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<PageTextDto>> PageTextsAsync(string? site, CancellationToken ct = default) => Task.FromResult(new List<PageTextDto>());
+        public Task<WorkResult<PageTextDto>> PageTextAsync(string? site, string? path, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<WorkResult<PageTextDto>> ApplyDraftAsync(WebsiteActor actor, PageTextRef page, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<WorkResult<PageTextDto>> DiscardDraftAsync(WebsiteActor actor, PageTextRef page, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<PublicPlaceDto>> PublicPlacesAsync(string site, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<PublicPageTextDto>> PublicPageTextsAsync(string site, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<CoverageDto> CoverageAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<FixItemDto>> FixListAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<WebsiteTodayDto> TodayAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<WorkResult<PageCheckDto>> CheckPageAsync(PageCheckRequest request, CancellationToken ct = default) => throw new NotSupportedException();
+    }
+}

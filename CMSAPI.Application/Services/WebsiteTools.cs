@@ -1,0 +1,180 @@
+using System.Text;
+using System.Text.Json;
+using CMSAPI.Application.Interfaces;
+using CMSAPI.Application.Models;
+using static CMSAPI.Application.Services.CmsToolKit;
+
+namespace CMSAPI.Application.Services;
+
+/// <summary>
+/// Manage Website for Claude (website.view; drafting page text needs website.edit): what to do today, coverage of the
+/// places served, the fix list, the places, page text and a page check. Claude saves page text as a draft only;
+/// a person applies it in Marketing → Manage Website.
+/// </summary>
+public class WebsiteTools : ICmsToolSet
+{
+    private static readonly HashSet<string> Names = new()
+    {
+        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest",
+    };
+
+    private readonly IWebsiteService _website;
+
+    public WebsiteTools(IWebsiteService website) => _website = website;
+
+    public bool Handles(string name) => Names.Contains(name);
+
+    private static readonly string SiteHelp = "doctordekho (Doctor Dekho, the default) or nexeagle (the NexEagle website).";
+
+    public IEnumerable<BoardTool> List(ConnectedUser u)
+    {
+        if (!Has(u, "website.view")) return Array.Empty<BoardTool>();
+        var site = ("site", E(SiteHelp, WebsiteRules.Sites), false);
+        var tools = new List<BoardTool>
+        {
+            Tool("website_today", "Website: today", "What to work on today for the site: drafts waiting, duplicate doctor pages, pages on page two, pages shown but not clicked, and the best keyword opportunities, with search totals.", true, site),
+            Tool("site_coverage", "Local coverage", "Each town and neighbourhood the site serves: doctors listed, speciality and condition pages, Google showings, clicks and position (28 days), what is wrong and what to do. Use it to plan hyperlocal SEO.", true,
+                site, ("only_problems", B("Only places that need work (no doctors, no pages, page two, not clicked)."), false)),
+            Tool("fix_list", "Website fix list", "Problems to fix, most urgent first: duplicate doctor pages, page-two pages, pages not clicked, topics named from page IDs, towns with no doctors, drafts waiting.", true, site),
+            Tool("site_places", "Places served", "The towns and their neighbourhoods or markets the site serves, with the address part each uses in page addresses.", true, site),
+            Tool("page_text", "Page text", "The text a page shows (title, description, intro, questions) and any draft waiting, by its address.", true,
+                ("path", S("The page address, e.g. /specialties/urology/purnea-bihar."), true), site),
+            Tool("page_check", "Check a page", "Reads a live page and checks title, description, main heading, canonical, structured data, amount of text, links and speed, against a search phrase.", true,
+                ("url", S("The page address or full URL on Doctor Dekho or nexeagle.com."), true),
+                ("keyword", S("The phrase the page should rank for, e.g. urologist in purnia."), false)),
+        };
+        if (Has(u, "website.edit"))
+            tools.Add(Tool("page_text_suggest", "Suggest page text", "Saves new text for a page as a draft beside the live text; nothing changes on the site until a person applies it. " +
+                "Write for people in the town first: name the place as people search it (Purnia, Kishanganj), keep medical statements accurate and cautious, never invent doctors, fees or numbers.", false,
+                ("path", S("The page address, e.g. /specialties/urology/purnea-bihar."), true),
+                site,
+                ("main_keyword", S("The main phrase it should rank for."), false),
+                ("title", S("Title shown on Google, 30 to 60 characters, with the phrase and the town."), false),
+                ("description", S("Description shown under the title, 120 to 160 characters."), false),
+                ("intro", S("A short intro shown at the top of the page (plain text, 60 to 150 words)."), false),
+                ("faq", S("Questions and answers, each as a line starting Q: followed by a line starting A:."), false),
+                ("note", S("Why: the searches it answers and what the figures showed."), false)));
+        return tools;
+    }
+
+    private static string? Site(JsonElement args)
+    {
+        var s = Str(args, "site")?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(s)) return null;
+        return WebsiteRules.Sites.Contains(s) ? s : throw new InputException("site is doctordekho or nexeagle.");
+    }
+
+    private static WebsiteActor Actor(ConnectedUser u) => new()
+    {
+        UserId = u.UserId, Name = $"{u.FullName} (via Claude)", CanEdit = Has(u, "website.edit"), CanPublish = false,
+    };
+
+    public async Task<BoardToolResult> CallAsync(ConnectedUser u, string name, JsonElement args)
+    {
+        if (!Has(u, "website.view")) return BoardToolResult.Fail("Your role does not include Manage Website.");
+        if (name == "page_text_suggest" && !Has(u, "website.edit")) return BoardToolResult.Fail("Your role can look at the website but not draft page text.");
+        try
+        {
+            switch (name)
+            {
+                case "website_today": return Today(await _website.TodayAsync(Site(args)));
+                case "site_coverage": return Coverage(await _website.CoverageAsync(Site(args)), Bool(args, "only_problems"));
+                case "fix_list": return Fixes(await _website.FixListAsync(Site(args)));
+                case "site_places": return Places(await _website.PlacesAsync(Site(args)));
+                case "page_text": return FromResult(await _website.PageTextAsync(Site(args), Need(args, "path")), "Page text (live, and any draft waiting):");
+                case "page_check": return Check(await _website.CheckPageAsync(new PageCheckRequest { Url = Need(args, "url"), Keyword = Str(args, "keyword") }));
+                case "page_text_suggest":
+                    var r = await _website.SaveDraftAsync(Actor(u), new PageTextSave
+                    {
+                        Site = Site(args), Path = Need(args, "path"), MainKeyword = Str(args, "main_keyword"), Title = Str(args, "title"),
+                        Description = Str(args, "description"), Intro = Str(args, "intro"), Faq = ParseFaq(Str(args, "faq")), Note = Str(args, "note"),
+                    });
+                    return r.Ok
+                        ? BoardToolResult.Ok($"Draft saved for {r.Data!.Path}. Nothing is live yet: a person applies it in Marketing → Manage Website → Page text.")
+                        : BoardToolResult.Fail(r.Message ?? "The draft was not saved.");
+                default: return BoardToolResult.Fail("There is no website tool called " + name + ".");
+            }
+        }
+        catch (InputException e)
+        {
+            return BoardToolResult.Fail(e.Message);
+        }
+    }
+
+    /// <summary>"Q: ...\nA: ..." lines into questions and answers.</summary>
+    public static List<FaqItem> ParseFaq(string? text)
+    {
+        var list = new List<FaqItem>();
+        FaqItem? cur = null;
+        foreach (var raw in (text ?? string.Empty).Split('\n'))
+        {
+            var line = raw.Trim();
+            if (line.StartsWith("Q:", StringComparison.OrdinalIgnoreCase))
+            {
+                cur = new FaqItem { Q = line[2..].Trim() };
+                list.Add(cur);
+            }
+            else if (line.StartsWith("A:", StringComparison.OrdinalIgnoreCase) && cur != null) cur.A = line[2..].Trim();
+            else if (line.Length > 0 && cur != null && cur.A.Length > 0) cur.A += " " + line;
+        }
+        return list.Where(f => f.Q.Length > 0 && f.A.Length > 0).ToList();
+    }
+
+    private static string Num(decimal? p) => p == null ? "–" : p.Value.ToString("0.#");
+
+    private static BoardToolResult Today(WebsiteTodayDto t)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"Website today ({t.Site}): {t.Impressions} showings in Google over 28 days (previous 28: {t.PreviousImpressions}), {t.Clicks} clicks, average position {Num(t.Position)}.");
+        sb.AppendLine($"Towns served: {t.PlacesServed}, of which {t.PlacesWithoutPages} have no pages yet. Page text drafts waiting: {t.DraftsWaiting}.");
+        sb.AppendLine("To do, most urgent first:");
+        foreach (var x in t.Tasks) sb.AppendLine($"- [{x.Kind}] {x.Title}. {x.Detail} Do: {x.Action}");
+        return BoardToolResult.Ok(sb.ToString());
+    }
+
+    private static BoardToolResult Coverage(CoverageDto c, bool onlyProblems)
+    {
+        var sb = new StringBuilder();
+        if (!c.SitemapRead) sb.AppendLine($"Note: {c.SitemapError} Pages that exist cannot be told apart from missing ones.");
+        sb.AppendLine($"Coverage of {c.Site}, {c.From:yyyy-MM-dd} to {c.To:yyyy-MM-dd} ({c.SitemapPages} pages in the sitemap). Place · status · doctors · speciality pages · condition pages · showings · clicks · position · advice:");
+        foreach (var r in c.Rows.Where(r => !onlyProblems || r.Status != "good"))
+        {
+            var name = r.Area == null ? $"{r.City}, {r.State}" : $"  {r.Area} ({r.City})";
+            sb.AppendLine($"- {name}{(r.Served ? "" : " [off]")} · {r.Status} · {(r.Doctors?.ToString() ?? "–")} · {r.Pages} · {r.ConditionPages} · {r.Impressions} · {r.Clicks} · {Num(r.Position)} · {r.Advice}");
+            foreach (var cell in r.Cells.Where(x => x.Impressions > 0).OrderByDescending(x => x.Impressions).Take(4))
+                sb.AppendLine($"    {cell.Path}: {cell.Impressions} showings, {cell.Clicks} clicks, position {Num(cell.Position)}{(cell.HasPageText ? ", has page text" : "")}");
+        }
+        return BoardToolResult.Ok(sb.ToString());
+    }
+
+    private static BoardToolResult Fixes(List<FixItemDto> list)
+    {
+        if (list.Count == 0) return BoardToolResult.Ok("Nothing on the fix list.");
+        var sb = new StringBuilder($"{list.Count} things to fix, most urgent first:\n");
+        foreach (var f in list) sb.AppendLine($"- P{f.Priority} [{f.Kind}] {f.Title}. {f.Detail} Do: {f.Action}");
+        return BoardToolResult.Ok(sb.ToString());
+    }
+
+    private static BoardToolResult Places(List<SitePlaceDto> list)
+    {
+        if (list.Count == 0) return BoardToolResult.Ok("No places are set for this site.");
+        var sb = new StringBuilder("Places served (address part in brackets):\n");
+        foreach (var p in list)
+            sb.AppendLine(p.Area == null
+                ? $"- {p.City}, {p.State} ({p.CityId}){(p.AlsoKnownAs != null ? $", searched as {p.AlsoKnownAs}" : "")}{(p.IsActive ? "" : " [off]")}"
+                : $"  - {p.Area} ({p.CityId}/{p.AreaSlug}){(p.IsActive ? "" : " [off]")}");
+        return BoardToolResult.Ok(sb.ToString());
+    }
+
+    private static BoardToolResult Check(WorkResult<PageCheckDto> r)
+    {
+        if (!r.Ok) return BoardToolResult.Fail(r.Message ?? "The page could not be checked.");
+        var c = r.Data!;
+        var sb = new StringBuilder($"Page check of {c.Url}: {c.Passed} of {c.Checks.Count} pass (answered {c.Status} in {c.Milliseconds} ms).\n");
+        sb.AppendLine($"Title: {c.Title ?? "(none)"}");
+        sb.AppendLine($"Description: {c.Description ?? "(none)"}");
+        sb.AppendLine($"Headings: {string.Join(" | ", c.Headings.Take(8))}");
+        foreach (var x in c.Checks.OrderBy(x => x.Pass)) sb.AppendLine($"{(x.Pass ? "✓" : "✗")} {x.Name}: {x.Advice}");
+        return BoardToolResult.Ok(sb.ToString());
+    }
+}

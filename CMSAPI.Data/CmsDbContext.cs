@@ -83,6 +83,8 @@ public class CmsDbContext : DbContext
     public DbSet<KeywordObservation> KeywordObservations => Set<KeywordObservation>();
     public DbSet<KeywordContent> KeywordContent => Set<KeywordContent>();
     public DbSet<KeywordSourceRun> KeywordSourceRuns => Set<KeywordSourceRun>();
+    public DbSet<SitePlace> SitePlaces => Set<SitePlace>();
+    public DbSet<SitePageText> SitePageTexts => Set<SitePageText>();
     public DbSet<WorkProject> WorkProjects => Set<WorkProject>();
     public DbSet<WorkStatus> WorkStatuses => Set<WorkStatus>();
     public DbSet<WorkProjectMember> WorkProjectMembers => Set<WorkProjectMember>();
@@ -941,6 +943,38 @@ public class CmsDbContext : DbContext
             e.HasKey(x => x.SettingsId);
             e.Property(x => x.SettingsId).ValueGeneratedNever();
         });
+        // Marketing → Manage Website (42_CMSDatabase_Manage_Website.sql)
+        b.Entity<SitePlace>(e =>
+        {
+            e.ToTable("SitePlaces");
+            e.HasKey(x => x.PlaceId);
+            e.Property(x => x.Site).HasMaxLength(20);
+            e.Property(x => x.City).HasMaxLength(100);
+            e.Property(x => x.State).HasMaxLength(100);
+            e.Property(x => x.Area).HasMaxLength(100);
+            e.Property(x => x.AlsoKnownAs).HasMaxLength(200);
+            e.Property(x => x.UpdatedByName).HasMaxLength(200);
+            e.HasIndex(x => new { x.Site, x.City, x.State, x.Area }).IsUnique();
+        });
+        b.Entity<SitePageText>(e =>
+        {
+            e.ToTable("SitePageTexts");
+            e.HasKey(x => x.PageTextId);
+            e.Property(x => x.Site).HasMaxLength(20);
+            e.Property(x => x.Path).HasMaxLength(400);
+            e.Property(x => x.MainKeyword).HasMaxLength(200);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(400);
+            e.Property(x => x.Intro).HasMaxLength(4000);
+            e.Property(x => x.DraftTitle).HasMaxLength(200);
+            e.Property(x => x.DraftDescription).HasMaxLength(400);
+            e.Property(x => x.DraftIntro).HasMaxLength(4000);
+            e.Property(x => x.DraftNote).HasMaxLength(1000);
+            e.Property(x => x.DraftByName).HasMaxLength(200);
+            e.Property(x => x.LiveByName).HasMaxLength(200);
+            e.HasIndex(x => new { x.Site, x.Path }).IsUnique();
+        });
+
         b.Entity<KeywordTopic>(e =>
         {
             e.ToTable("KeywordTopics");

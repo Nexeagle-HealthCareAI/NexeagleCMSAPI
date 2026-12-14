@@ -1,0 +1,76 @@
+using System.Security.Claims;
+using Asp.Versioning;
+using CMSAPI.Application.Interfaces;
+using CMSAPI.Application.Models;
+using CMSAPI.Authorization;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace CMSAPI.Controllers;
+
+// CMS → Marketing → Manage Website: places served, page text, coverage, fix list, today and page check.
+// Every route needs website.view; drafts need website.edit; applying text and changing places need website.publish
+// (checked in the service). Plan: claude/cms-marketing-tab-plan.md. Tables: 42_CMSDatabase_Manage_Website.sql.
+[Authorize]
+[ApiController]
+[ApiVersion("1.0")]
+[Route("api/v{version:apiVersion}/website")]
+[HasPermission("website.view")]
+public class WebsiteController : ControllerBase
+{
+    private readonly IWebsiteService _website;
+
+    public WebsiteController(IWebsiteService website) => _website = website;
+
+    private bool Has(string permission) => User.HasClaim(PermissionConstants.ClaimType, permission);
+
+    private WebsiteActor Actor => new()
+    {
+        UserId = Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value, out var id) ? id : Guid.Empty,
+        Name = User.FindFirst("name")?.Value ?? User.FindFirst(ClaimTypes.Email)?.Value ?? "Someone",
+        CanEdit = Has("website.edit"),
+        CanPublish = Has("website.publish"),
+    };
+
+    private IActionResult Reply<T>(WorkResult<T> result) => result.Ok
+        ? Ok(new { success = true, data = result.Data, message = result.Message })
+        : StatusCode(result.Status, new { success = false, message = result.Message });
+
+    private IActionResult Data<T>(T data) => Ok(new { success = true, data });
+
+    [HttpGet("today")]
+    public async Task<IActionResult> Today([FromQuery] string? site, CancellationToken ct) => Data(await _website.TodayAsync(site, ct));
+
+    [HttpGet("coverage")]
+    public async Task<IActionResult> Coverage([FromQuery] string? site, CancellationToken ct) => Data(await _website.CoverageAsync(site, ct));
+
+    [HttpGet("fixes")]
+    public async Task<IActionResult> Fixes([FromQuery] string? site, CancellationToken ct) => Data(await _website.FixListAsync(site, ct));
+
+    [HttpGet("places")]
+    public async Task<IActionResult> Places([FromQuery] string? site, CancellationToken ct) => Data(await _website.PlacesAsync(site, ct));
+
+    [HttpPost("places")]
+    public async Task<IActionResult> CreatePlace([FromBody] SitePlaceSave save, CancellationToken ct) => Reply(await _website.CreatePlaceAsync(Actor, save, ct));
+
+    [HttpPut("places/{id:guid}")]
+    public async Task<IActionResult> UpdatePlace(Guid id, [FromBody] SitePlaceSave save, CancellationToken ct) => Reply(await _website.UpdatePlaceAsync(Actor, id, save, ct));
+
+    [HttpGet("pages")]
+    public async Task<IActionResult> Pages([FromQuery] string? site, CancellationToken ct) => Data(await _website.PageTextsAsync(site, ct));
+
+    [HttpGet("page")]
+    public async Task<IActionResult> Page([FromQuery] string? site, [FromQuery] string? path, CancellationToken ct) => Reply(await _website.PageTextAsync(site, path, ct));
+
+    [HttpPut("page")]
+    public async Task<IActionResult> SaveDraft([FromBody] PageTextSave save, CancellationToken ct) => Reply(await _website.SaveDraftAsync(Actor, save, ct));
+
+    [HttpPost("page/apply")]
+    public async Task<IActionResult> Apply([FromBody] PageTextRef page, CancellationToken ct) => Reply(await _website.ApplyDraftAsync(Actor, page, ct));
+
+    [HttpPost("page/discard")]
+    public async Task<IActionResult> Discard([FromBody] PageTextRef page, CancellationToken ct) => Reply(await _website.DiscardDraftAsync(Actor, page, ct));
+
+    [HttpPost("check")]
+    public async Task<IActionResult> Check([FromBody] PageCheckRequest request, CancellationToken ct) => Reply(await _website.CheckPageAsync(request, ct));
+}

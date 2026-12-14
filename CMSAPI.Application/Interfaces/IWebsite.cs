@@ -1,0 +1,35 @@
+using CMSAPI.Application.Models;
+
+namespace CMSAPI.Application.Interfaces;
+
+// Marketing → Manage Website. Plan: claude/cms-marketing-tab-plan.md.
+public interface IWebsiteService
+{
+    Task<List<SitePlaceDto>> PlacesAsync(string? site, CancellationToken ct = default);
+    Task<WorkResult<SitePlaceDto>> CreatePlaceAsync(WebsiteActor actor, SitePlaceSave save, CancellationToken ct = default);
+    Task<WorkResult<SitePlaceDto>> UpdatePlaceAsync(WebsiteActor actor, Guid placeId, SitePlaceSave save, CancellationToken ct = default);
+
+    Task<List<PageTextDto>> PageTextsAsync(string? site, CancellationToken ct = default);
+    Task<WorkResult<PageTextDto>> PageTextAsync(string? site, string? path, CancellationToken ct = default);
+    /// <summary>Saves a draft beside the live text; nothing changes on the site.</summary>
+    Task<WorkResult<PageTextDto>> SaveDraftAsync(WebsiteActor actor, PageTextSave save, CancellationToken ct = default);
+    /// <summary>Puts the draft live. Needs website.publish.</summary>
+    Task<WorkResult<PageTextDto>> ApplyDraftAsync(WebsiteActor actor, PageTextRef page, CancellationToken ct = default);
+    Task<WorkResult<PageTextDto>> DiscardDraftAsync(WebsiteActor actor, PageTextRef page, CancellationToken ct = default);
+
+    Task<List<PublicPlaceDto>> PublicPlacesAsync(string site, CancellationToken ct = default);
+    Task<List<PublicPageTextDto>> PublicPageTextsAsync(string site, CancellationToken ct = default);
+
+    Task<CoverageDto> CoverageAsync(string? site, CancellationToken ct = default);
+    Task<List<FixItemDto>> FixListAsync(string? site, CancellationToken ct = default);
+    Task<WebsiteTodayDto> TodayAsync(string? site, CancellationToken ct = default);
+    Task<WorkResult<PageCheckDto>> CheckPageAsync(PageCheckRequest request, CancellationToken ct = default);
+}
+
+/// <summary>Reads the live sites. Kept apart so the rules can be tested without a network.</summary>
+public interface IWebsiteFetcher
+{
+    /// <summary>Every page address in the site's sitemap (paths), or an error.</summary>
+    Task<(List<string> Paths, string? Error)> SitemapAsync(string site, CancellationToken ct = default);
+    Task<(int Status, string Html, long Milliseconds, string? Error)> PageAsync(string url, CancellationToken ct = default);
+}
