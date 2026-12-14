@@ -47,6 +47,21 @@ public interface IWebsiteFetcher
     Task<string?> PageSpeedAsync(string url, CancellationToken ct = default);
     /// <summary>POSTs JSON and returns the answer code and body (0 and the error when it could not be sent).</summary>
     Task<(int Status, string Body)> PostJsonAsync(string url, string json, CancellationToken ct = default);
+    /// <summary>Google Places Text Search (New), place IDs only; (0, error) when Google:PlacesApiKey is missing or Google cannot be reached.</summary>
+    Task<(int Status, string Body)> PlacesSearchAsync(string json, CancellationToken ct = default);
+    /// <summary>Google Places details (New) for one place, the fields in PlaceLeadRules.DetailsFields.</summary>
+    Task<(int Status, string Body)> PlaceDetailsAsync(string placeId, CancellationToken ct = default);
+    bool PlacesConfigured { get; }
+}
+
+/// <summary>Doctors found on Google Maps as a call list for adding them to Doctor Dekho (script 53).</summary>
+public interface IGoogleDoctorLeadService
+{
+    Task<GoogleDoctorLeadsDto> ListAsync(string? town, string? status, int page, CancellationToken ct = default);
+    Task<WorkResult<GoogleDoctorSearchDto>> SearchAsync(WebsiteActor actor, string town, CancellationToken ct = default);
+    Task<WorkResult<GoogleDoctorLeadDto>> SaveAsync(WebsiteActor actor, string placeId, GoogleDoctorLeadSave save, bool viaClaude, CancellationToken ct = default);
+    /// <summary>For Today: towns with places still to call, most first.</summary>
+    Task<List<GoogleDoctorTownDto>> TownsAsync(CancellationToken ct = default);
 }
 
 /// <summary>

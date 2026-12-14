@@ -565,6 +565,13 @@ public class SeoMonitorService : ISeoMonitorService
 
         if (s == "doctordekho")
         {
+            var toCall = (await _db.GooglePlaceLeads.AsNoTracking().Where(l => l.Status == "ToCall" || l.Status == "NoAnswer" || l.Status == "CallBack")
+                .Select(l => new { l.Town, l.Status }).ToListAsync(ct)).GroupBy(l => l.Town).OrderByDescending(g => g.Count()).ToList();
+            if (toCall.Count > 0)
+                list.Add(new FixItemDto { Kind = "google-doctors", Priority = toCall.Any(g => g.Any(l => l.Status == "CallBack")) ? 2 : 3,
+                    Title = $"Call {toCall.Sum(g => g.Count())} place(s) found on Google, starting with {toCall[0].Key}",
+                    Detail = string.Join(", ", toCall.Select(g => $"{g.Key} {g.Count()}")) + ". Hospitals first: each can name all its doctors.",
+                    Action = "Doctor Dekho → Found on Google: call, then add each doctor with what the clinic confirms." });
             var gaps = await _db.DoctorPresence.AsNoTracking().Where(p => p.Gaps != "").OrderByDescending(p => p.Impressions).Take(3).ToListAsync(ct);
             if (gaps.Count > 0)
                 list.Add(new FixItemDto { Kind = "doctor-gaps", Priority = 3, Impressions = gaps.Sum(g => (long)g.Impressions), Title = $"Doctor pages missing details, starting with {gaps[0].Name}", Detail = $"{gaps[0].Name}: no {string.Join(", ", gaps[0].Gaps.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(g => DoctorPresenceRules.GapLabels.TryGetValue(g, out var l) ? l.ToLowerInvariant() : g))}.", Action = "Send the doctor the message from Manage Website → Doctors." });

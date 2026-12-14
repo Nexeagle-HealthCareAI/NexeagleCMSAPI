@@ -107,6 +107,20 @@ public class WebsiteController : ControllerBase
     public async Task<IActionResult> DoctorDirectory([FromServices] IDoctorPresenceService doctors, string key, string directory, [FromBody] DoctorListingSave save) =>
         Reply(await doctors.SaveListingAsync(Actor, key, directory, save, false));
 
+    [HttpGet("google-doctors")]
+    public async Task<IActionResult> GoogleDoctors([FromServices] IGoogleDoctorLeadService leads, [FromQuery] string? town, [FromQuery] string? status, [FromQuery] int page = 1, CancellationToken ct = default) =>
+        Data(await leads.ListAsync(town, status, page, ct));
+
+    [HttpPost("google-doctors/search")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> GoogleDoctorsSearch([FromServices] IGoogleDoctorLeadService leads, [FromBody] GoogleDoctorSearchRequest req, CancellationToken ct) =>
+        Reply(await leads.SearchAsync(Actor, req.Town, ct));
+
+    [HttpPut("google-doctors/{placeId}")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> GoogleDoctorSave([FromServices] IGoogleDoctorLeadService leads, string placeId, [FromBody] GoogleDoctorLeadSave save, CancellationToken ct) =>
+        Reply(await leads.SaveAsync(Actor, placeId, save, false, ct));
+
     [HttpPost("doctors/refresh")]
     [HasPermission("website.edit")]
     public async Task<IActionResult> DoctorsRefresh([FromServices] IDoctorPresenceService doctors, CancellationToken ct)

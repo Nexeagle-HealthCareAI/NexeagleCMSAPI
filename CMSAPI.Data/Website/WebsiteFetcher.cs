@@ -90,4 +90,45 @@ public class WebsiteFetcher : IWebsiteFetcher
             return (0, ex.Message);
         }
     }
+
+    public bool PlacesConfigured => !string.IsNullOrWhiteSpace(_config["Google:PlacesApiKey"]);
+
+    public async Task<(int Status, string Body)> PlacesSearchAsync(string json, CancellationToken ct = default)
+    {
+        var key = _config["Google:PlacesApiKey"];
+        if (string.IsNullOrWhiteSpace(key)) return (0, "Google:PlacesApiKey is not set.");
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, "https://places.googleapis.com/v1/places:searchText")
+            {
+                Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json"),
+            };
+            req.Headers.Add("X-Goog-Api-Key", key);
+            req.Headers.Add("X-Goog-FieldMask", "places.id,nextPageToken");   // IDs only: the cheapest search, and all the CMS keeps
+            using var res = await _http.SendAsync(req, ct);
+            return ((int)res.StatusCode, await res.Content.ReadAsStringAsync(ct));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return (0, ex.Message);
+        }
+    }
+
+    public async Task<(int Status, string Body)> PlaceDetailsAsync(string placeId, CancellationToken ct = default)
+    {
+        var key = _config["Google:PlacesApiKey"];
+        if (string.IsNullOrWhiteSpace(key)) return (0, "Google:PlacesApiKey is not set.");
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://places.googleapis.com/v1/places/" + Uri.EscapeDataString(placeId) + "?languageCode=en&regionCode=IN");
+            req.Headers.Add("X-Goog-Api-Key", key);
+            req.Headers.Add("X-Goog-FieldMask", PlaceLeadRules.DetailsFields);
+            using var res = await _http.SendAsync(req, ct);
+            return ((int)res.StatusCode, await res.Content.ReadAsStringAsync(ct));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return (0, ex.Message);
+        }
+    }
 }

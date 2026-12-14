@@ -15,16 +15,18 @@ public class WebsiteTools : ICmsToolSet
 {
     private static readonly HashSet<string> Names = new()
     {
-        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "doctor_profiles", "doctor_listing_record",
+        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "doctor_profiles", "doctor_listing_record", "google_doctor_leads", "google_doctor_lead_save",
     };
 
     private readonly IWebsiteService _website;
     private readonly IDoctorPresenceService? _doctors;
+    private readonly IGoogleDoctorLeadService? _leads;
 
-    public WebsiteTools(IWebsiteService website, IDoctorPresenceService? doctors = null)
+    public WebsiteTools(IWebsiteService website, IDoctorPresenceService? doctors = null, IGoogleDoctorLeadService? leads = null)
     {
         _website = website;
         _doctors = doctors;
+        _leads = leads;
     }
 
     public bool Handles(string name) => Names.Contains(name);
@@ -53,6 +55,20 @@ public class WebsiteTools : ICmsToolSet
                 ("url", S("The page address or full URL on Doctor Dekho or nexeagle.com."), true),
                 ("keyword", S("The phrase the page should rank for, e.g. urologist in purnia."), false)),
         };
+        if (_leads != null)
+            tools.Add(Tool("google_doctor_leads", "Doctors found on Google to call", "The call list for adding doctors to Doctor Dekho: places found on Google Maps in each town " +
+                "(hospitals first, as each can name all its doctors), with the name, address, phone and hours Google shows now, and what came of each call. " +
+                "Google's details are for the call only: what goes on Doctor Dekho is what the clinic confirms.", true,
+                ("town", E("The town.", PlaceLeadRules.Towns.Select(t => t.Key).ToArray()), false),
+                ("status", E("open (still to call, the default), or one status.", new[] { "open" }.Concat(PlaceLeadRules.Statuses.Keys).ToArray()), false),
+                ("page", S("Page number, 20 a page."), false)));
+        if (Has(u, "website.edit") && _leads != null)
+            tools.Add(Tool("google_doctor_lead_save", "Record a call to a place found on Google", "Records what came of calling a place on the Google call list. " +
+                "Only what the person who called says happened; never guess.", false,
+                ("place_id", S("The place ID from google_doctor_leads."), true),
+                ("status", E("What came of it.", PlaceLeadRules.Statuses.Keys.ToArray()), true),
+                ("note", S("What the clinic said, e.g. call back after 5 pm, or three doctors sit here."), false),
+                ("doctors_added", S("How many doctors from this place were added to Doctor Dekho."), false)));
         if (Has(u, "website.edit") && _doctors != null)
             tools.Add(Tool("doctor_listing_record", "Record a doctor's listing elsewhere", "Records what a doctor's listing on Google Maps, JustDial, Practo, Bing Places or Lybrate shows " +
                 "(name, phone, address, link), or that there is none, and returns what disagrees with Doctor Dekho. Record only what the listing actually shows " +
@@ -110,6 +126,17 @@ public class WebsiteTools : ICmsToolSet
                         FoundAddress = Str(args, "address"), Note = Str(args, "note"),
                     }, true);
                     return rec.Ok ? BoardToolResult.Ok(rec.Message ?? "Saved.") : BoardToolResult.Fail(rec.Message ?? "Not saved.");
+                case "google_doctor_leads":
+                    if (_leads == null) return BoardToolResult.Fail("The Google call list is not available here.");
+                    return Leads(await _leads.ListAsync(Str(args, "town"), Str(args, "status") ?? "open", int.TryParse(Str(args, "page"), out var pg) ? pg : 1));
+                case "google_doctor_lead_save":
+                    if (_leads == null) return BoardToolResult.Fail("The Google call list is not available here.");
+                    var ls = await _leads.SaveAsync(Actor(u), Need(args, "place_id"), new GoogleDoctorLeadSave
+                    {
+                        Status = Need(args, "status"), Note = Str(args, "note"),
+                        DoctorsAdded = int.TryParse(Str(args, "doctors_added"), out var da) ? da : null,
+                    }, true);
+                    return ls.Ok ? BoardToolResult.Ok(ls.Message ?? "Saved.") : BoardToolResult.Fail(ls.Message ?? "Not saved.");
                 case "website_today": return Today(await _website.TodayAsync(Site(args)));
                 case "site_coverage": return Coverage(await _website.CoverageAsync(Site(args)), Bool(args, "only_problems"));
                 case "fix_list": return Fixes(await _website.FixListAsync(Site(args)));
@@ -226,6 +253,24 @@ public class WebsiteTools : ICmsToolSet
                           $" · listings: {string.Join("; ", x.Listings.Select(l => $"{l.Name} {(l.Status == "Unchecked" ? "not checked (search: " + l.SearchUrl + ")" : l.Status + (l.Problems.Count > 0 ? ": " + string.Join(" ", l.Problems) : " (matches)"))}"))}");
         }
         if (d.Items.Count > 0) sb.AppendLine("Message for the first doctor (a person sends it):\n" + d.Items[0].MessageEn);
+        return BoardToolResult.Ok(sb.ToString());
+    }
+
+    private static BoardToolResult Leads(GoogleDoctorLeadsDto d)
+    {
+        var sb = new System.Text.StringBuilder();
+        if (!d.Configured) sb.AppendLine("Google:PlacesApiKey is not set, so Google's details cannot be shown; the list still has each place's ID and status.");
+        sb.AppendLine("Towns: " + string.Join("; ", d.Towns.Where(t => t.Found > 0).Select(t => $"{t.Name} {t.Found} found, {t.ToCall} to call, {t.Added} added ({t.DoctorsAdded} doctors)")));
+        sb.AppendLine($"Page {d.Page} of {Math.Max(1, (d.Total + d.PageSize - 1) / d.PageSize)} ({d.Total} places):");
+        foreach (var l in d.Items)
+        {
+            var g = l.Google;
+            sb.AppendLine($"- {(g?.Name ?? "(Google did not answer)")} · {l.Town} · searched as {l.Speciality} · {l.StatusLabel}" + (l.Note != null ? $" · note: {l.Note}" : string.Empty));
+            if (g != null)
+                sb.AppendLine($"  {g.Address ?? "no address"} · {g.Phone ?? "no phone on Google"}" + (g.ClosedForGood ? " · Google says closed for good" : string.Empty) + $" · place_id {l.PlaceId}");
+            else sb.AppendLine($"  place_id {l.PlaceId}");
+        }
+        sb.AppendLine("Google's details are for the call only; add a doctor with what the clinic confirms.");
         return BoardToolResult.Ok(sb.ToString());
     }
 }
