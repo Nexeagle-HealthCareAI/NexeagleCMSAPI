@@ -712,4 +712,16 @@ public static class SeoRules
     /// <summary>The report covers the 7 days to the last day Search Console has; one report per such week, made on Mondays.</summary>
     public static bool ReportDue(DateTime nowIndia, DateOnly? lastReportWeekEnd, DateOnly? lastDataDay) =>
         nowIndia.DayOfWeek == DayOfWeek.Monday && nowIndia.Hour >= 8 && lastDataDay != null && (lastReportWeekEnd == null || lastDataDay.Value >= lastReportWeekEnd.Value.AddDays(5));
+
+    /// <summary>What is missing in a site's Google set-up, worst first; null when Search Console and Analytics are both read.</summary>
+    public static (int Priority, string Title, string Detail)? GoogleGaps(bool hasAccount, bool signedIn, bool hasSearchConsole, bool hasAnalytics)
+    {
+        if (!hasAccount || !signedIn)
+            return (1, "Google is not connected", "Without a Google sign-in the CMS has no Search Console or Analytics figures for this site, so Ranks, Indexing, AI visits and keyword ideas stay empty.");
+        if (!hasSearchConsole)
+            return (1, "Search Console is not chosen", "Google is signed in but no Search Console site is chosen, so Ranks, Indexing and keyword ideas stay empty.");
+        if (!hasAnalytics)
+            return (2, "Analytics is not chosen", "Search Console is read but no Analytics property is chosen, so visits and visits from AI assistants are not counted.");
+        return null;
+    }
 }

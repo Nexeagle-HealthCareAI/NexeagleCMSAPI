@@ -258,4 +258,16 @@ public class SeoMonitorTests
         Assert.True(SeoRules.IndexNowAnswer(202, null).Ok);
         Assert.Contains("indexnow-key.txt", SeoRules.IndexNowAnswer(403, null).Plain);
     }
+
+    [Fact]
+    public void Missing_Google_set_up_is_named_worst_first()
+    {
+        Assert.Equal(1, SeoRules.GoogleGaps(false, false, false, false)!.Value.Priority);
+        Assert.Contains("not connected", SeoRules.GoogleGaps(true, false, false, false)!.Value.Title);
+        Assert.Contains("Search Console", SeoRules.GoogleGaps(true, true, false, true)!.Value.Title);
+        var ga = SeoRules.GoogleGaps(true, true, true, false)!.Value;
+        Assert.Equal(2, ga.Priority);
+        Assert.Contains("Analytics", ga.Title);
+        Assert.Null(SeoRules.GoogleGaps(true, true, true, true));
+    }
 }
