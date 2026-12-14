@@ -71,6 +71,21 @@ public class WebsiteController : ControllerBase
     [HttpPost("page/discard")]
     public async Task<IActionResult> Discard([FromBody] PageTextRef page, CancellationToken ct) => Reply(await _website.DiscardDraftAsync(Actor, page, ct));
 
+    [HttpGet("work-pages")]
+    public async Task<IActionResult> WorkPages([FromQuery] string? site, CancellationToken ct) => Data(await _website.WorkPagesAsync(site, ct));
+
+    [HttpGet("suggest")]
+    public async Task<IActionResult> Suggest([FromQuery] string? site, [FromQuery] string? path, CancellationToken ct) => Reply(await _website.SuggestAsync(site, path, ct));
+
+    /// <summary>Reads the sitemap and works out coverage again now, instead of waiting for the next background run.</summary>
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh([FromQuery] string? site, CancellationToken ct)
+    {
+        if (!Actor.CanEdit) return StatusCode(403, new { success = false, message = "Needs the website.edit permission." });
+        await _website.WarmAsync(site ?? "doctordekho", ct);
+        return Ok(new { success = true, message = "Refreshed." });
+    }
+
     [HttpPost("check")]
     public async Task<IActionResult> Check([FromBody] PageCheckRequest request, CancellationToken ct) => Reply(await _website.CheckPageAsync(request, ct));
 }

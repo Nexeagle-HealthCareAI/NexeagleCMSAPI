@@ -153,6 +153,48 @@ public class WebsiteRulesTests
         Assert.Equal("Most pass on their own. See a doctor if there is fever.", parsed[0].A);
     }
 
+    private static readonly List<WebsiteRules.Place> Named = new()
+    {
+        new() { City = "Purnea", State = "Bihar", AlsoKnownAs = "Purnia" },
+        new() { City = "Purnea", State = "Bihar", Area = "Line Bazar" },
+        new() { City = "Purnea", State = "Bihar", Area = "Madhubani" },
+        new() { City = "Kishanganj", State = "Bihar" },
+    };
+
+    [Fact]
+    public void Pages_are_named_as_people_would_name_them()
+    {
+        Assert.Equal("Urologists in Purnia", WebsiteRules.Label("/specialties/urology/purnea-bihar", Named));
+        Assert.Equal("Child specialists in Line Bazar, Purnia", WebsiteRules.Label("/specialties/pediatrics/purnea-bihar/line-bazar", Named));
+        Assert.Equal("Kidney Stones in Kishanganj", WebsiteRules.Label("/conditions/kidney-stones/kishanganj-bihar", Named));
+        Assert.Equal("Dr Md Taquedis Noori · Urology · Purnia", WebsiteRules.Label("/doctors/dr-md-taquedis-noori-urology-purnea--f7445125-df8b", Named));
+        Assert.Equal("Dr Md Khalid · Paediatrician Child Specialist · Kishanganj", WebsiteRules.Label("/doctors/dr-md-khalid-paediatrician-child-specialist-kishanganj--1260003d", Named));
+        Assert.Equal("Home page", WebsiteRules.Label("https://doctordekho.nexeagle.com/", Named));
+        Assert.Equal("R K Multispeciality Hospital", WebsiteRules.Label("/hospitals/r-k-multispeciality-hospital", Named));
+        Assert.Equal("Katihar", WebsiteRules.PlaceName("katihar-bihar", null, Named));
+    }
+
+    [Fact]
+    public void The_CMS_suggests_careful_page_text_from_the_searches_and_the_towns_name()
+    {
+        var s = WebsiteRules.Suggest("doctordekho", "/specialties/urology/purnea-bihar", Named,
+            new List<(string, long)> { ("best urology near me purnia", 86), ("urology purnia", 74) }, new PageStat { Impressions = 320, Position = 18.3m })!;
+        Assert.Equal("best urology near me purnia", s.MainKeyword);
+        Assert.True(s.Title!.Length <= 60, s.Title);
+        Assert.Contains("Urologists in Purnia", s.Title);
+        Assert.InRange(s.Description!.Length, 60, 160);
+        Assert.Contains("Line Bazar", s.Intro);
+        Assert.StartsWith("How do I find a urologist near me in Purnia?", s.Faq![0].Q);
+        Assert.Contains("position 18.3", s.Note);
+        Assert.Null(WebsiteRules.DraftProblem(s));
+        Assert.DoesNotContain("best", s.Title!.ToLowerInvariant());   // no claims about who is best
+
+        var doctor = WebsiteRules.Suggest("doctordekho", "/doctors/dr-md-taquedis-noori-urology-purnea--f744", Named, new List<(string, long)>(), null)!;
+        Assert.StartsWith("Dr Md Taquedis Noori, Urology in Purnia", doctor.Title);
+        Assert.True(doctor.Title!.Length <= 60);
+        Assert.Null(WebsiteRules.Suggest("doctordekho", "/labs", Named, new List<(string, long)>(), null));
+    }
+
     // ── Claude's tools ──────────────────────────────────────────────────────
 
     private static ConnectedUser Person(params string[] permissions) => new()
@@ -211,5 +253,9 @@ public class WebsiteRulesTests
         public Task<List<FixItemDto>> FixListAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<WebsiteTodayDto> TodayAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<WorkResult<PageCheckDto>> CheckPageAsync(PageCheckRequest request, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<List<WorkPageDto>> WorkPagesAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<WorkResult<PageTextSave>> SuggestAsync(string? site, string? path, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<int> AutoSuggestAsync(string site, int max, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task WarmAsync(string site, CancellationToken ct = default) => throw new NotSupportedException();
     }
 }

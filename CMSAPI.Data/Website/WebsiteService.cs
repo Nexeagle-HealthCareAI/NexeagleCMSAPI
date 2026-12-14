@@ -41,7 +41,21 @@ public class WebsiteService : IWebsiteService
     {
         _cache.Remove(PublicKey(site) + ":places");
         _cache.Remove(PublicKey(site) + ":texts");
+        ForgetWork(site);
     }
+
+    /// <summary>Coverage and the fix list are kept for ten minutes, and forgotten as soon as text or places change.</summary>
+    private void ForgetWork(string site)
+    {
+        _cache.Remove($"website:coverage:{site}");
+        _cache.Remove($"website:fixes:{site}");
+    }
+
+    private async Task<List<WebsiteRules.Place>> RulePlacesAsync(string site, CancellationToken ct) =>
+        (await _db.SitePlaces.AsNoTracking().Where(p => p.Site == site).ToListAsync(ct))
+            .OrderBy(p => p.SortOrder).ThenBy(p => p.City).ThenBy(p => p.Area ?? string.Empty)
+            .Select(p => new WebsiteRules.Place { City = p.City, State = p.State, Area = p.Area, Active = p.IsActive, AlsoKnownAs = p.AlsoKnownAs })
+            .ToList();
 
     // ── Places ──────────────────────────────────────────────────────────────
 
@@ -178,6 +192,7 @@ public class WebsiteService : IWebsiteService
         row.HasDraft = true;
         row.UpdatedAt = now;
         await _db.SaveChangesAsync(ct);
+        ForgetWork(site);
         return WorkResult<PageTextDto>.Success(ToDto(row), "Draft saved. Nothing changes on the site until it is applied.");
     }
 
@@ -219,6 +234,7 @@ public class WebsiteService : IWebsiteService
         row.UpdatedAt = _now();
         if (row.LiveAt == null) _db.SitePageTexts.Remove(row);
         await _db.SaveChangesAsync(ct);
+        ForgetWork(site);
         return WorkResult<PageTextDto>.Success(ToDto(row), "Draft discarded.");
     }
 
@@ -281,32 +297,135 @@ public class WebsiteService : IWebsiteService
     public async Task<CoverageDto> CoverageAsync(string? site, CancellationToken ct = default)
     {
         var s = WebsiteRules.SiteOrDefault(site);
-        var (from, to) = Window();
-        var places = await _db.SitePlaces.AsNoTracking().Where(p => p.Site == s).ToListAsync(ct);
-        var sitemap = await SitemapAsync(s, ct);
-        var stats = await PageStatsAsync(s, from, to, ct);
-        var withText = await _db.SitePageTexts.AsNoTracking().Where(t => t.Site == s && t.LiveAt != null).Select(t => t.Path).ToListAsync(ct);
-        var dto = WebsiteRules.Coverage(s,
-            places.OrderBy(p => p.SortOrder).ThenBy(p => p.City).ThenBy(p => p.Area ?? string.Empty)
-                .Select(p => new WebsiteRules.Place { City = p.City, State = p.State, Area = p.Area, Active = p.IsActive }),
-            sitemap.Paths, stats, withText.ToHashSet());
-        dto.SitemapRead = sitemap.Error == null;
-        dto.SitemapError = sitemap.Error;
-        dto.From = from;
-        dto.To = to;
-        return dto;
+        return (await _cache.GetOrCreateAsync($"website:coverage:{s}", async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+            var (from, to) = Window();
+            var sitemap = await SitemapAsync(s, ct);
+            var stats = await PageStatsAsync(s, from, to, ct);
+            var withText = await _db.SitePageTexts.AsNoTracking().Where(t => t.Site == s && t.LiveAt != null).Select(t => t.Path).ToListAsync(ct);
+            var dto = WebsiteRules.Coverage(s, await RulePlacesAsync(s, ct), sitemap.Paths, stats, withText.ToHashSet());
+            dto.SitemapRead = sitemap.Error == null;
+            dto.SitemapError = sitemap.Error;
+            dto.From = from;
+            dto.To = to;
+            return dto;
+        }))!;
     }
 
     public async Task<List<FixItemDto>> FixListAsync(string? site, CancellationToken ct = default)
     {
         var s = WebsiteRules.SiteOrDefault(site);
+        return (await _cache.GetOrCreateAsync($"website:fixes:{s}", async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+            var (from, to) = Window();
+            var sitemap = await SitemapAsync(s, ct);
+            var stats = await PageStatsAsync(s, from, to, ct);
+            var topics = await _db.KeywordTopics.AsNoTracking().Where(t => t.Site == s).Select(t => new { t.TopicId, t.Name }).ToListAsync(ct);
+            var drafts = await _db.SitePageTexts.AsNoTracking().Where(t => t.Site == s && t.HasDraft).ToListAsync(ct);
+            var coverage = s == "doctordekho" ? await CoverageAsync(s, ct) : null;
+            var places = await RulePlacesAsync(s, ct);
+            var list = WebsiteRules.Fixes(sitemap.Paths, stats, topics.Select(t => (t.TopicId, t.Name)), drafts.Select(d => (d.Path, d.DraftByName)), coverage);
+            foreach (var f in list)
+            {
+                if (f.Path != null && f.Path.StartsWith('/')) f.Label = WebsiteRules.Label(f.Path, places);
+                if (f.Kind == "draft-waiting" && drafts.FirstOrDefault(d => d.Path == f.Path) is { } d)
+                {
+                    f.Draft = ToDto(d).Draft;
+                    f.Title = $"Page text ready: {f.Label}";
+                }
+                else if (f.Kind == "page-two" && f.Label != null) f.Title = $"On page two: {f.Label}";
+                else if (f.Kind == "low-clicks" && f.Label != null) f.Title = $"Shown but not clicked: {f.Label}";
+            }
+            return list;
+        }))!;
+    }
+
+    // ── Pages worth work and suggestions ────────────────────────────────────
+
+    private static string KindOf(string path)
+    {
+        var seg = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return seg.Length == 0 ? "home" : seg[0] switch
+        {
+            "specialties" => "specialty", "conditions" => "condition", "doctors" => "doctor", "hospitals" => "hospital", "health" => "article", _ => "other",
+        };
+    }
+
+    public async Task<List<WorkPageDto>> WorkPagesAsync(string? site, CancellationToken ct = default)
+    {
+        var s = WebsiteRules.SiteOrDefault(site);
         var (from, to) = Window();
-        var sitemap = await SitemapAsync(s, ct);
         var stats = await PageStatsAsync(s, from, to, ct);
-        var topics = await _db.KeywordTopics.AsNoTracking().Where(t => t.Site == s).Select(t => new { t.TopicId, t.Name }).ToListAsync(ct);
-        var drafts = await _db.SitePageTexts.AsNoTracking().Where(t => t.Site == s && t.HasDraft).Select(t => new { t.Path, t.DraftByName }).ToListAsync(ct);
-        var coverage = s == "doctordekho" ? await CoverageAsync(s, ct) : null;
-        return WebsiteRules.Fixes(sitemap.Paths, stats, topics.Select(t => (t.TopicId, t.Name)), drafts.Select(d => (d.Path, d.DraftByName)), coverage);
+        var texts = await _db.SitePageTexts.AsNoTracking().Where(t => t.Site == s).Select(t => new { t.Path, t.LiveAt, t.HasDraft }).ToListAsync(ct);
+        var places = await RulePlacesAsync(s, ct);
+        var paths = stats.Keys.Concat(texts.Select(t => t.Path)).Distinct();
+        return paths.Select(p =>
+        {
+            stats.TryGetValue(p, out var st);
+            var t = texts.FirstOrDefault(x => x.Path == p);
+            var kind = KindOf(p);
+            return new WorkPageDto
+            {
+                Path = p, Label = WebsiteRules.Label(p, places), Kind = kind, Impressions = st?.Impressions ?? 0, Clicks = st?.Clicks ?? 0,
+                Position = st?.Position, HasText = t?.LiveAt != null, HasDraft = t?.HasDraft ?? false,
+                CanSuggest = s == "doctordekho" && kind is "specialty" or "condition" or "doctor",
+            };
+        }).OrderByDescending(w => w.HasDraft).ThenByDescending(w => w.Impressions).Take(300).ToList();
+    }
+
+    private async Task<List<(string Text, long Impressions)>> SearchesForAsync(string site, string path, CancellationToken ct)
+    {
+        var (fromDay, toDay) = Window();
+        var rows = await (from o in _db.KeywordObservations.AsNoTracking()
+                          join k in _db.Keywords.AsNoTracking() on o.KeywordId equals k.KeywordId
+                          where k.Site == site && o.Source == "gsc" && o.Day >= fromDay && o.Day <= toDay && o.Page != null
+                          group o by new { o.Page, k.Text } into g
+                          select new { g.Key.Page, g.Key.Text, Imp = g.Sum(x => (long)x.Impressions) }).ToListAsync(ct);
+        return rows.Where(r => WebsiteRules.NormalizePath(r.Page) == path).Select(r => (r.Text, r.Imp)).ToList();
+    }
+
+    public async Task<WorkResult<PageTextSave>> SuggestAsync(string? site, string? path, CancellationToken ct = default)
+    {
+        var s = WebsiteRules.SiteOrDefault(site);
+        var p = WebsiteRules.NormalizePath(path);
+        var (from, to) = Window();
+        var stats = await PageStatsAsync(s, from, to, ct);
+        stats.TryGetValue(p, out var st);
+        var suggestion = s == "doctordekho" ? WebsiteRules.Suggest(s, p, await RulePlacesAsync(s, ct), await SearchesForAsync(s, p, ct), st) : null;
+        return suggestion == null
+            ? WorkResult<PageTextSave>.Fail(404, "The CMS can suggest text for Doctor Dekho speciality, condition and doctor pages. Write this one by hand, or ask Claude.")
+            : WorkResult<PageTextSave>.Success(suggestion);
+    }
+
+    public async Task<int> AutoSuggestAsync(string site, int max, CancellationToken ct = default)
+    {
+        var s = WebsiteRules.SiteOrDefault(site);
+        if (s != "doctordekho" || max <= 0) return 0;
+        var (from, to) = Window();
+        var stats = await PageStatsAsync(s, from, to, ct);
+        var taken = (await _db.SitePageTexts.AsNoTracking().Where(t => t.Site == s && (t.HasDraft || t.LiveAt != null)).Select(t => t.Path).ToListAsync(ct)).ToHashSet();
+        var places = await RulePlacesAsync(s, ct);
+        var made = 0;
+        foreach (var (path, st) in stats.Where(kv => kv.Value.Position > 10 && kv.Value.Impressions >= 30 && !taken.Contains(kv.Key))
+                     .OrderByDescending(kv => kv.Value.Impressions))
+        {
+            if (made >= max) break;
+            var suggestion = WebsiteRules.Suggest(s, path, places, await SearchesForAsync(s, path, ct), st);
+            if (suggestion == null) continue;
+            var r = await SaveDraftAsync(new WebsiteActor { Name = "CMS suggestion", CanEdit = true }, suggestion, ct);
+            if (r.Ok) made++;
+        }
+        return made;
+    }
+
+    public async Task WarmAsync(string site, CancellationToken ct = default)
+    {
+        var s = WebsiteRules.SiteOrDefault(site);
+        _cache.Remove($"website:sitemap:{s}");
+        ForgetWork(s);
+        await FixListAsync(s, ct);   // works out coverage and the sitemap on the way
     }
 
     public async Task<WebsiteTodayDto> TodayAsync(string? site, CancellationToken ct = default)

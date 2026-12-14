@@ -27,6 +27,7 @@ builder.Services.AddHostedService<CMSAPI.Services.DripCampaignWorker>();
 builder.Services.AddHostedService<CMSAPI.Services.MetaAdSpendWorker>();
 builder.Services.AddHostedService<CMSAPI.Services.WhatsAppSendWorker>();
 builder.Services.AddHostedService<CMSAPI.Services.SocialWorker>();
+builder.Services.AddHostedService<CMSAPI.Services.WebsiteWorker>();
 builder.Services.AddHostedService<CMSAPI.Services.GoogleWorker>();
 builder.Services.AddHostedService<CMSAPI.Services.KeywordWorker>();
 

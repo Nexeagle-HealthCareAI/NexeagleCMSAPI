@@ -174,6 +174,24 @@ public class FixItemDto
     /// <summary>1 most urgent.</summary>
     public int Priority { get; set; } = 3;
     public string Action { get; set; } = string.Empty;
+    /// <summary>The page as people would name it ("Urologists in Purnia").</summary>
+    public string? Label { get; set; }
+    /// <summary>For a draft waiting: what it would put live, so it can be applied from the task.</summary>
+    public PageTextDraftDto? Draft { get; set; }
+}
+
+/// <summary>A page worth work: what it is, how Google shows it, and whether it has text or a draft.</summary>
+public class WorkPageDto
+{
+    public string Path { get; set; } = "/";
+    public string Label { get; set; } = string.Empty;
+    public string Kind { get; set; } = "other";
+    public long Impressions { get; set; }
+    public long Clicks { get; set; }
+    public decimal? Position { get; set; }
+    public bool HasText { get; set; }
+    public bool HasDraft { get; set; }
+    public bool CanSuggest { get; set; }
 }
 
 public class WebsiteTodayDto

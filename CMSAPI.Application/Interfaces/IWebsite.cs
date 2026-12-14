@@ -24,6 +24,15 @@ public interface IWebsiteService
     Task<List<FixItemDto>> FixListAsync(string? site, CancellationToken ct = default);
     Task<WebsiteTodayDto> TodayAsync(string? site, CancellationToken ct = default);
     Task<WorkResult<PageCheckDto>> CheckPageAsync(PageCheckRequest request, CancellationToken ct = default);
+
+    /// <summary>Pages worth work, busiest first, named as people would name them.</summary>
+    Task<List<WorkPageDto>> WorkPagesAsync(string? site, CancellationToken ct = default);
+    /// <summary>Page text the CMS suggests for a page (not saved): from its searches and the town's name.</summary>
+    Task<WorkResult<PageTextSave>> SuggestAsync(string? site, string? path, CancellationToken ct = default);
+    /// <summary>Saves suggestions as drafts for the busiest page-two pages that have no text or draft yet. Returns how many.</summary>
+    Task<int> AutoSuggestAsync(string site, int max, CancellationToken ct = default);
+    /// <summary>Works out coverage and the fix list ahead of time so the screens open at once.</summary>
+    Task WarmAsync(string site, CancellationToken ct = default);
 }
 
 /// <summary>Reads the live sites. Kept apart so the rules can be tested without a network.</summary>

@@ -66,6 +66,8 @@ public static class WebsiteRules
         public string State { get; set; } = string.Empty;
         public string? Area { get; set; }
         public bool Active { get; set; } = true;
+        /// <summary>How people search for it (Purnia for Purnea), comma separated.</summary>
+        public string? AlsoKnownAs { get; set; }
     }
 
     public static CoverageDto Coverage(string site, IEnumerable<Place> places, ICollection<string> sitemapPaths,
@@ -260,6 +262,176 @@ public static class WebsiteRules
                 });
 
         return list.OrderBy(f => f.Priority).ThenBy(f => f.Kind == "draft-waiting" ? 0 : 1).ThenByDescending(f => f.Impressions).Take(100).ToList();
+    }
+
+
+    // ── Names people read, and suggested page text ─────────────────────────
+
+    private static readonly Dictionary<string, (string One, string Many)> SpecialtyNames = new()
+    {
+        ["urology"] = ("urologist", "urologists"), ["neurology"] = ("neurologist", "neurologists"),
+        ["pediatrics"] = ("child specialist", "child specialists"), ["orthopedics"] = ("orthopaedic doctor", "orthopaedic doctors"),
+        ["gynecology"] = ("gynaecologist", "gynaecologists"), ["cardiology"] = ("heart specialist", "heart specialists"),
+        ["dermatology"] = ("skin specialist", "skin specialists"), ["ent"] = ("ENT doctor", "ENT doctors"),
+        ["general"] = ("general physician", "general physicians"), ["dentistry"] = ("dentist", "dentists"),
+        ["pulmonology"] = ("chest specialist", "chest specialists"), ["nephrology"] = ("kidney specialist", "kidney specialists"),
+        ["endocrinology"] = ("diabetes and thyroid specialist", "diabetes and thyroid specialists"), ["psychiatry"] = ("psychiatrist", "psychiatrists"),
+        ["gastroenterology"] = ("gastroenterologist", "gastroenterologists"), ["ophthalmology"] = ("eye specialist", "eye specialists"),
+        ["oncology"] = ("cancer specialist", "cancer specialists"), ["anesthesiology"] = ("anaesthetist", "anaesthetists"),
+        ["general-surgery"] = ("general surgeon", "general surgeons"), ["physiotherapy"] = ("physiotherapist", "physiotherapists"),
+    };
+
+    private static readonly HashSet<string> SpecialtyWords = new(StringComparer.Ordinal)
+    {
+        "urology", "urologist", "neurology", "neurologist", "orthopedics", "orthopaedics", "orthopedic", "pediatrics", "paediatrician", "pediatrician",
+        "child", "gynecology", "gynaecologist", "gynecologist", "obstetrician", "cardiology", "cardiologist", "dermatology", "dermatologist", "ent",
+        "general", "dentistry", "dentist", "pulmonology", "nephrology", "endocrinology", "psychiatry", "gastroenterology", "ophthalmology",
+        "oncology", "anesthesiology", "anaesthesiology", "critical", "surgery", "surgeon", "physician", "physiotherapy", "radiology", "pathology",
+    };
+
+    public static string Cap(string s) => s.Length == 0 ? s : char.ToUpperInvariant(s[0]) + s[1..];
+
+    public static (string One, string Many) Specialty(string slug) =>
+        SpecialtyNames.TryGetValue(slug, out var n) ? n : ($"{Pretty(slug).ToLowerInvariant()} doctor", $"{Pretty(slug).ToLowerInvariant()} doctors");
+
+    private static Place? TownFor(string cityId, IEnumerable<Place> places) =>
+        places.FirstOrDefault(p => p.Area == null && CityId(p.City, p.State) == cityId);
+
+    /// <summary>The name people search for a town: its first "also known as" (Purnia), else its own name.</summary>
+    public static string SearchName(Place p) =>
+        (p.AlsoKnownAs ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() ?? p.City;
+
+    /// <summary>"Purnia" for purnea-bihar, and "Line Bazar, Purnia" with an area; an unknown town is spelled from its address.</summary>
+    public static string PlaceName(string cityId, string? areaSlug, IEnumerable<Place> places)
+    {
+        var list = places.ToList();
+        var town = TownFor(cityId, list);
+        var townName = town != null ? SearchName(town) : Pretty(Regex.Replace(cityId, "-[a-z]+(-[a-z]+)?$", string.Empty));
+        if (areaSlug == null) return townName;
+        var area = list.FirstOrDefault(p => p.Area != null && town != null && p.City == town.City && Slug(p.Area) == areaSlug);
+        return $"{area?.Area ?? Pretty(areaSlug)}, {townName}";
+    }
+
+    /// <summary>A page as people would name it: "Urologists in Purnia", "Dr Md Taquedis Noori · Urology · Purnia".</summary>
+    public static string Label(string path, IEnumerable<Place> places)
+    {
+        var list = places.ToList();
+        var seg = Segments(NormalizePath(path));
+        if (seg.Length == 0) return "Home page";
+        switch (seg[0])
+        {
+            case "specialties" when seg.Length == 2: return $"{Cap(Specialty(seg[1]).Many)} (every town)";
+            case "specialties" when seg.Length >= 3: return $"{Cap(Specialty(seg[1]).Many)} in {PlaceName(seg[2], seg.Length > 3 ? seg[3] : null, list)}";
+            case "conditions" when seg.Length >= 3: return $"{Pretty(seg[1])} in {PlaceName(seg[2], seg.Length > 3 ? seg[3] : null, list)}";
+            case "hospitals" when seg.Length == 2: return Pretty(seg[1]);
+            case "health" when seg.Length >= 3: return $"Article: {Pretty(seg[^1])}";
+            case "doctors" when seg.Length == 2: return DoctorLabel(seg[1], list);
+            default: return "/" + string.Join('/', seg);
+        }
+    }
+
+    private static (string Name, string? Specialty, string? Town) DoctorParts(string slugText, IEnumerable<Place> places)
+    {
+        var baseSlug = DoctorBase("/doctors/" + slugText) ?? slugText;
+        var words = baseSlug.Split('-', StringSplitOptions.RemoveEmptyEntries).ToList();
+        string? town = null;
+        foreach (var p in places.Where(p => p.Area == null))
+        {
+            var cs = Slug(p.City).Split('-');
+            if (words.Count > cs.Length && words.TakeLast(cs.Length).SequenceEqual(cs)) { town = SearchName(p); words.RemoveRange(words.Count - cs.Length, cs.Length); break; }
+        }
+        var at = words.FindIndex(1, w => SpecialtyWords.Contains(w));
+        if (at < 0) return (Pretty(string.Join('-', words)), null, town);
+        return (Pretty(string.Join('-', words.Take(at))), Pretty(string.Join('-', words.Skip(at))), town);
+    }
+
+    private static string DoctorLabel(string slugText, IEnumerable<Place> places)
+    {
+        var (name, spec, town) = DoctorParts(slugText, places);
+        return string.Join(" · ", new[] { name, spec, town }.Where(x => !string.IsNullOrEmpty(x)));
+    }
+
+    private static string Fit(int max, params string[] options) =>
+        options.FirstOrDefault(o => o.Length <= max) ?? options[^1][..Math.Min(max, options[^1].Length)].TrimEnd();
+
+    /// <summary>
+    /// Page text the CMS suggests for a speciality, condition or doctor page, from the searches that showed it and the name
+    /// people use for the town. Plain and careful: no claims about a named doctor, no fees or numbers. Null for other pages.
+    /// A person reads it and applies it; it is never put live by itself.
+    /// </summary>
+    public static PageTextSave? Suggest(string site, string path, IEnumerable<Place> places, IReadOnlyList<(string Text, long Impressions)> searches, PageStat? stat)
+    {
+        var list = places.ToList();
+        var norm = NormalizePath(path);
+        var seg = Segments(norm);
+        var top = searches.OrderByDescending(x => x.Impressions).Select(x => x.Text).Where(t => !string.IsNullOrWhiteSpace(t)).Distinct().Take(4).ToList();
+        var note = top.Count == 0 ? "Suggested by the CMS from the page's town and speciality."
+            : $"Suggested by the CMS for the searches that show this page: {string.Join(", ", top)}" +
+              (stat?.Position != null ? $" (position {stat.Position:0.#}, {stat.Impressions} showings in 28 days)." : ".");
+        var nearMe = top.Any(t => t.Contains("near me", StringComparison.OrdinalIgnoreCase));
+
+        if (seg.Length >= 3 && (seg[0] == "specialties" || seg[0] == "conditions"))
+        {
+            var place = PlaceName(seg[2], seg.Length > 3 ? seg[3] : null, list);
+            var town = PlaceName(seg[2], null, list);
+            var markets = seg.Length == 3
+                ? list.Where(p => p.Area != null && p.Active && TownFor(seg[2], list) is { } t && p.City == t.City).Select(p => p.Area!).Take(4).ToList()
+                : new List<string>();
+            var around = markets.Count > 0 ? $", including {string.Join(", ", markets)}" : string.Empty;
+            if (seg[0] == "specialties")
+            {
+                var (one, many) = Specialty(seg[1]);
+                var faq = new List<FaqItem>
+                {
+                    new() { Q = $"How do I book a {one} in {place}?", A = $"Open a doctor from the list, choose a time that suits you and confirm it online. Each profile shows the clinic address in {town}." },
+                    new() { Q = $"What are the OPD timings and fees of {many} in {place}?", A = "Each doctor's profile shows their clinic, OPD days and consultation fee. Timings can change, so check the profile before you travel." },
+                };
+                if (nearMe) faq.Insert(0, new() { Q = $"How do I find a {one} near me in {town}?", A = $"The list shows {many} practising in {place}{around}. Open a profile to see the clinic address and get directions." });
+                return new PageTextSave
+                {
+                    Site = site, Path = norm, MainKeyword = top.FirstOrDefault() ?? $"{one} in {town}".ToLowerInvariant(), Note = note,
+                    Title = Fit(60, $"{Cap(many)} in {place}: Timings, Fees and Booking", $"{Cap(many)} in {place}: Book a Visit", $"{Cap(many)} in {place}"),
+                    Description = Fit(160,
+                        $"Find {many} in {place}{around}. See each doctor's clinic, OPD timings and fee, and book a visit on Doctor Dekho.",
+                        $"Find {many} in {place}. See each doctor's clinic, OPD timings and fee, and book a visit on Doctor Dekho.",
+                        $"Find {many} in {place} and book a visit on Doctor Dekho."),
+                    Intro = $"Looking for a {one} in {place}? Doctor Dekho lists {many} practising in {place}{around}, with their clinic address, OPD days and fee. Compare them and book a visit online; no app or login is needed.",
+                    Faq = faq,
+                };
+            }
+            var cond = Pretty(seg[1]);
+            return new PageTextSave
+            {
+                Site = site, Path = norm, MainKeyword = top.FirstOrDefault() ?? $"{cond} treatment in {town}".ToLowerInvariant(), Note = note,
+                Title = Fit(60, $"{cond} Treatment in {place}: Doctors and Booking", $"{cond} Doctors in {place}", $"{cond} in {place}"),
+                Description = Fit(160,
+                    $"Doctors in {place} who treat {cond.ToLowerInvariant()}. See each doctor's clinic, OPD timings and fee, and book a visit on Doctor Dekho.",
+                    $"Doctors in {place} for {cond.ToLowerInvariant()}. Book a visit on Doctor Dekho."),
+                Intro = $"These doctors in {place}{around} see patients with {cond.ToLowerInvariant()}. Open a profile to see the clinic, OPD days and fee, and book a visit online.",
+                Faq = new List<FaqItem>
+                {
+                    new() { Q = $"Which doctor should I see for {cond.ToLowerInvariant()} in {town}?", A = "Start with a doctor from this list. Each profile shows their speciality, qualifications and clinic, so you can pick the one closest to you." },
+                    new() { Q = "How do I book a visit?", A = "Open a doctor, choose a time that suits you and confirm it online." },
+                },
+            };
+        }
+
+        if (seg.Length == 2 && seg[0] == "doctors")
+        {
+            var (name, spec, town) = DoctorParts(seg[1], list);
+            if (string.IsNullOrWhiteSpace(name)) return null;
+            var where = town != null ? $" in {town}" : string.Empty;
+            var what = spec != null ? $", {spec}" : string.Empty;
+            return new PageTextSave
+            {
+                Site = site, Path = norm, MainKeyword = top.FirstOrDefault() ?? $"{name}{where}".ToLowerInvariant(), Note = note,
+                Title = Fit(60, $"{name}{what}{where}: OPD Timings and Booking", $"{name}{what}{where}", $"{name}{where}", name),
+                Description = Fit(160,
+                    $"{name}{what}{where}. See the clinic address, OPD days and fee, and book a visit on Doctor Dekho.",
+                    $"{name}{where}: clinic, OPD days and booking on Doctor Dekho."),
+            };
+        }
+        return null;
     }
 
     // ── Page check ──────────────────────────────────────────────────────────
