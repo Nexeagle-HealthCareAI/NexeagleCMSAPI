@@ -9,6 +9,7 @@ namespace CMSAPI.Controllers;
 // applied (never drafts). Both are public on the site anyway. Cached for five minutes.
 //   GET website/public/{site}/places
 //   GET website/public/{site}/page-texts
+//   POST website/public/doctordekho/badge-seen   the site's badge was shown on another site (only for doctors already listed)
 [AllowAnonymous]
 [ApiController]
 [ApiVersion("1.0")]
@@ -16,8 +17,17 @@ namespace CMSAPI.Controllers;
 public class WebsitePublicController : ControllerBase
 {
     private readonly IWebsiteService _website;
+    private readonly IDoctorPresenceService _doctors;
 
-    public WebsitePublicController(IWebsiteService website) => _website = website;
+    public WebsitePublicController(IWebsiteService website, IDoctorPresenceService doctors)
+    {
+        _website = website;
+        _doctors = doctors;
+    }
+
+    [HttpPost("doctordekho/badge-seen")]
+    public async Task<IActionResult> BadgeSeen([FromBody] CMSAPI.Application.Models.BadgeSeenRequest request) =>
+        await _doctors.BadgeSeenAsync(request.Slug ?? string.Empty, request.Page ?? string.Empty) ? NoContent() : BadRequest();
 
     [HttpGet("{site}/places")]
     [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any)]

@@ -15,12 +15,17 @@ public class WebsiteTools : ICmsToolSet
 {
     private static readonly HashSet<string> Names = new()
     {
-        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest",
+        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "doctor_profiles",
     };
 
     private readonly IWebsiteService _website;
+    private readonly IDoctorPresenceService? _doctors;
 
-    public WebsiteTools(IWebsiteService website) => _website = website;
+    public WebsiteTools(IWebsiteService website, IDoctorPresenceService? doctors = null)
+    {
+        _website = website;
+        _doctors = doctors;
+    }
 
     public bool Handles(string name) => Names.Contains(name);
 
@@ -32,6 +37,11 @@ public class WebsiteTools : ICmsToolSet
         var site = ("site", E(SiteHelp, WebsiteRules.Sites), false);
         var tools = new List<BoardTool>
         {
+            Tool("doctor_profiles", "Doctor Dekho doctors' pages", "Each doctor listed on Doctor Dekho, most worth asking first: what their page lacks (photo, fee, timings…), " +
+                 "Search showings, whether their own Google listing links to the page, where their badge is shown, and the message (English and Hindi) " +
+                 "with their share page for the team to send. Claude does not send it.", true,
+                ("view", E("gaps (pages missing details), nolink (Google listing not linked yet), linked, or all (the default).", "gaps", "nolink", "linked", "all"), false),
+                ("search", S("A name, town or speciality."), false)),
             Tool("website_today", "Website: today", "What to work on today for the site: drafts waiting, duplicate doctor pages, pages on page two, pages shown but not clicked, and the best keyword opportunities, with search totals.", true, site),
             Tool("site_coverage", "Local coverage", "Each town and neighbourhood the site serves: doctors listed, speciality and condition pages, Google showings, clicks and position (28 days), what is wrong and what to do. Use it to plan hyperlocal SEO.", true,
                 site, ("only_problems", B("Only places that need work (no doctors, no pages, page two, not clicked)."), false)),
@@ -77,6 +87,9 @@ public class WebsiteTools : ICmsToolSet
         {
             switch (name)
             {
+                case "doctor_profiles":
+                    if (_doctors == null) return BoardToolResult.Fail("Doctor profiles are not available here.");
+                    return Doctors(await _doctors.ListAsync(Str(args, "view"), Str(args, "search")));
                 case "website_today": return Today(await _website.TodayAsync(Site(args)));
                 case "site_coverage": return Coverage(await _website.CoverageAsync(Site(args)), Bool(args, "only_problems"));
                 case "fix_list": return Fixes(await _website.FixListAsync(Site(args)));
@@ -175,6 +188,22 @@ public class WebsiteTools : ICmsToolSet
         sb.AppendLine($"Description: {c.Description ?? "(none)"}");
         sb.AppendLine($"Headings: {string.Join(" | ", c.Headings.Take(8))}");
         foreach (var x in c.Checks.OrderBy(x => x.Pass)) sb.AppendLine($"{(x.Pass ? "✓" : "✗")} {x.Name}: {x.Advice}");
+        return BoardToolResult.Ok(sb.ToString());
+    }
+
+    private static BoardToolResult Doctors(DoctorPresenceListDto d)
+    {
+        var sb = new System.Text.StringBuilder();
+        if (d.Problem != null) sb.AppendLine(d.Problem);
+        var c = d.Counts;
+        sb.AppendLine($"{c.Doctors} doctors on Doctor Dekho: {c.WithGaps} pages missing details, {c.ListingLinked} Google listings linked ({c.ListingAsked} asked), {c.WithBadge} with the badge on a website.");
+        foreach (var x in d.Items.Take(40))
+        {
+            sb.AppendLine($"- {x.Name} ({x.Specialty ?? "-"}, {x.City ?? "-"}, {x.Kind}): {x.Impressions} showings in 28 days · missing: {(x.Gaps.Count == 0 ? "nothing" : string.Join(", ", x.Gaps))} · " +
+                          $"Google listing: {x.ListingStatus}{(x.ListingVisits > 0 ? $" ({x.ListingVisits} visits)" : "")} · badge: {(x.BadgePages.Count == 0 ? "not seen" : string.Join(", ", x.BadgePages))}" +
+                          $"{(x.AskedAt != null ? $" · asked {x.AskedAt:dd MMM} by {x.AskedBy}" : "")} · share page {x.ShareUrl}");
+        }
+        if (d.Items.Count > 0) sb.AppendLine("Message for the first doctor (a person sends it):\n" + d.Items[0].MessageEn);
         return BoardToolResult.Ok(sb.ToString());
     }
 }

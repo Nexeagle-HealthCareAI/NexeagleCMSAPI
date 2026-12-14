@@ -42,3 +42,18 @@ public interface IWebsiteFetcher
     Task<(List<string> Paths, string? Error)> SitemapAsync(string site, CancellationToken ct = default);
     Task<(int Status, string Html, long Milliseconds, string? Error)> PageAsync(string url, CancellationToken ct = default);
 }
+
+/// <summary>
+/// Doctor Dekho doctors' pages and the links that lead to them (script 48): read daily from the site's
+/// /api/seo/doctors, with Search Console showings, the Google listing link (status, and visits tagged doctor-listing
+/// in Analytics) and the pages that show the badge.
+/// </summary>
+public interface IDoctorPresenceService
+{
+    Task<DoctorPresenceListDto> ListAsync(string? view, string? search, CancellationToken ct = default);
+    Task<WorkResult<DoctorPresenceDto>> SetListingAsync(WebsiteActor actor, string key, DoctorListingRequest request);
+    Task<WorkResult<DoctorPresenceDto>> AskedAsync(WebsiteActor actor, string key);
+    /// <summary>The badge was shown on another site (from the badge itself, no sign-in). True when recorded.</summary>
+    Task<bool> BadgeSeenAsync(string slug, string page);
+    Task<int> RefreshAsync(CancellationToken ct = default);
+}

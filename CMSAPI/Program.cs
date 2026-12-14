@@ -180,6 +180,7 @@ builder.Services.AddScoped<IBrandProfileService, CMSAPI.Data.Marketing.BrandProf
 builder.Services.AddScoped<ISocialAutoService, CMSAPI.Data.Social.SocialAutoService>();
 builder.Services.AddScoped<IBrandStudioService, CMSAPI.Data.Marketing.BrandStudioService>();
 builder.Services.AddScoped<IGoogleReviewsService, CMSAPI.Data.Google.GoogleReviewsService>();
+builder.Services.AddScoped<IDoctorPresenceService, CMSAPI.Data.Website.DoctorPresenceService>();
 builder.Services.AddScoped<IGoogleIndexService, CMSAPI.Data.Google.GoogleIndexService>();
 builder.Services.AddScoped<IGoogleAdsAdviceService, CMSAPI.Data.Google.GoogleAdsAdviceService>();
 builder.Services.AddScoped<IWaContactService, CMSAPI.Data.WhatsApp.WaContactService>();

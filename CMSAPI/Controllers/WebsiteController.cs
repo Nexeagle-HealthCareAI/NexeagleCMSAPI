@@ -88,4 +88,25 @@ public class WebsiteController : ControllerBase
 
     [HttpPost("check")]
     public async Task<IActionResult> Check([FromBody] PageCheckRequest request, CancellationToken ct) => Reply(await _website.CheckPageAsync(request, ct));
+
+    // ── Doctors: each Doctor Dekho doctor's page and the links to it (script 48) ──────────
+
+    [HttpGet("doctors")]
+    public async Task<IActionResult> Doctors([FromServices] IDoctorPresenceService doctors, [FromQuery] string? view, [FromQuery] string? search, CancellationToken ct) =>
+        Data(await doctors.ListAsync(view, search, ct));
+
+    [HttpPut("doctors/{key}/listing")]
+    public async Task<IActionResult> DoctorListing([FromServices] IDoctorPresenceService doctors, string key, [FromBody] DoctorListingRequest request) =>
+        Reply(await doctors.SetListingAsync(Actor, key, request));
+
+    [HttpPost("doctors/{key}/asked")]
+    public async Task<IActionResult> DoctorAsked([FromServices] IDoctorPresenceService doctors, string key) => Reply(await doctors.AskedAsync(Actor, key));
+
+    [HttpPost("doctors/refresh")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> DoctorsRefresh([FromServices] IDoctorPresenceService doctors, CancellationToken ct)
+    {
+        var n = await doctors.RefreshAsync(ct);
+        return Ok(new { success = true, data = n, message = n == 0 ? "Doctor Dekho could not be read; try again later." : $"{n} doctors read." });
+    }
 }

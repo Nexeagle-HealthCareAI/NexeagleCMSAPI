@@ -239,3 +239,58 @@ public class PageCheckRequest
     public string? Url { get; set; }
     public string? Keyword { get; set; }
 }
+
+// ── Doctors' pages and links (script 48) ─────────────────────────────────────
+
+public class DoctorPresenceDto
+{
+    public string Key { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Kind { get; set; } = "partner";
+    public string? Specialty { get; set; }
+    public string? City { get; set; }
+    public string PageUrl { get; set; } = string.Empty;
+    public string ShareUrl { get; set; } = string.Empty;
+    /// <summary>What the page lacks, as plain labels ("Photo", "Fee").</summary>
+    public List<string> Gaps { get; set; } = new();
+    public int Impressions { get; set; }
+    public int Clicks { get; set; }
+    public string ListingStatus { get; set; } = "Unknown";
+    public int ListingVisits { get; set; }
+    public int BadgeVisits { get; set; }
+    public List<string> BadgePages { get; set; } = new();
+    public DateTime? AskedAt { get; set; }
+    public string? AskedBy { get; set; }
+    public string? Note { get; set; }
+    public string MessageEn { get; set; } = string.Empty;
+    public string MessageHi { get; set; } = string.Empty;
+}
+
+public class DoctorPresenceCounts
+{
+    public int Doctors { get; set; }
+    public int WithGaps { get; set; }
+    public int ListingLinked { get; set; }
+    public int ListingAsked { get; set; }
+    public int WithBadge { get; set; }
+}
+
+public class DoctorPresenceListDto
+{
+    public List<DoctorPresenceDto> Items { get; set; } = new();
+    public DoctorPresenceCounts Counts { get; set; } = new();
+    public DateTime? RefreshedAt { get; set; }
+    public string? Problem { get; set; }
+}
+
+public class DoctorListingRequest
+{
+    public string Status { get; set; } = "Unknown";
+    public string? Note { get; set; }
+}
+
+public class BadgeSeenRequest
+{
+    public string? Slug { get; set; }
+    public string? Page { get; set; }
+}

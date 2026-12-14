@@ -66,6 +66,7 @@ public class CmsDbContext : DbContext
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<BrandQuestion> BrandQuestions => Set<BrandQuestion>();
     public DbSet<GoogleReview> GoogleReviews => Set<GoogleReview>();
+    public DbSet<DoctorPresence> DoctorPresence => Set<DoctorPresence>();
     public DbSet<GoogleReviewSettings> GoogleReviewSettings => Set<GoogleReviewSettings>();
     public DbSet<GoogleIndexCheck> GoogleIndexChecks => Set<GoogleIndexCheck>();
     public DbSet<GoogleSitemapRow> GoogleSitemaps => Set<GoogleSitemapRow>();
@@ -1103,6 +1104,15 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Action).HasMaxLength(20).IsRequired();
             e.Property(x => x.Reason).HasMaxLength(300);
             e.Property(x => x.ReplyText).HasMaxLength(2000);
+        });
+        // Doctor Dekho doctors' pages and links (48_CMSDatabase_Doctor_Presence.sql)
+        b.Entity<DoctorPresence>(e =>
+        {
+            e.ToTable("DoctorPresence");
+            e.HasKey(x => x.DoctorKey);
+            e.Property(x => x.DoctorKey).HasMaxLength(80);
+            e.Property(x => x.Slug).HasMaxLength(220).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
         });
         // Google reviews and indexing (47_CMSDatabase_Google_Reviews_Indexing.sql)
         b.Entity<GoogleReview>(e =>

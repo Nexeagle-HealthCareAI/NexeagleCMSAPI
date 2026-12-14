@@ -10,7 +10,8 @@ namespace CMSAPI.Services;
 /// Marketing → Manage Website in the background, so the screens open at once and the team only reviews:
 ///   * every 6 hours: reads Doctor Dekho's and nexeagle.com's sitemaps and works out coverage and the fix list;
 ///   * once a day after 06:00 India time: saves CMS suggestions as drafts for the busiest page-two pages that have
-///     no text yet (Website:DailySuggestions, default 5; 0 turns it off). Drafts are never put live by this.
+///     no text yet (Website:DailySuggestions, default 5; 0 turns it off). Drafts are never put live by this;
+///   * once a day: reads Doctor Dekho's doctors, their page gaps and the links to them (IDoctorPresenceService).
 /// </summary>
 public class WebsiteWorker : BackgroundService
 {
@@ -18,6 +19,7 @@ public class WebsiteWorker : BackgroundService
     private readonly IConfiguration _config;
     private readonly ILogger<WebsiteWorker> _logger;
     private DateOnly _suggestedOn;
+    private DateOnly _doctorsOn;
 
     public WebsiteWorker(IServiceProvider services, IConfiguration config, ILogger<WebsiteWorker> logger)
     {
@@ -36,6 +38,12 @@ public class WebsiteWorker : BackgroundService
                 using var scope = _services.CreateScope();
                 var website = scope.ServiceProvider.GetRequiredService<IWebsiteService>();
                 foreach (var site in new[] { "doctordekho", "nexeagle" }) await website.WarmAsync(site, stoppingToken);
+                if (_doctorsOn != DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5)))
+                {
+                    var read = await scope.ServiceProvider.GetRequiredService<IDoctorPresenceService>().RefreshAsync(stoppingToken);
+                    if (read > 0) _doctorsOn = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
+                    _logger.LogInformation("Manage Website: {Count} Doctor Dekho doctors read.", read);
+                }
 
                 var india = DateTime.UtcNow.AddHours(5.5);
                 var today = DateOnly.FromDateTime(india);

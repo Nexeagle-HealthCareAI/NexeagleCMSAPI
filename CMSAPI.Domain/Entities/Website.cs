@@ -43,3 +43,28 @@ public class SitePageText
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
+
+/// <summary>A Doctor Dekho doctor's page and the links that lead to it (48_CMSDatabase_Doctor_Presence.sql).</summary>
+public class DoctorPresence
+{
+    public string DoctorKey { get; set; } = string.Empty;
+    public string Slug { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Kind { get; set; } = "partner";
+    public string? Specialty { get; set; }
+    public string? City { get; set; }
+    public string Gaps { get; set; } = string.Empty;
+    public int Impressions { get; set; }
+    public int Clicks { get; set; }
+    public string ListingStatus { get; set; } = "Unknown";
+    public int ListingVisits { get; set; }
+    public int BadgeVisits { get; set; }
+    public string? BadgePages { get; set; }
+    public DateTime? BadgeSeenAt { get; set; }
+    public DateTime? AskedAt { get; set; }
+    public string? AskedByName { get; set; }
+    public string? Note { get; set; }
+    public bool Listed { get; set; } = true;
+    public DateTime SeenAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
