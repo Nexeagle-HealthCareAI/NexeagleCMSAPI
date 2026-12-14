@@ -329,6 +329,15 @@ public class GoogleApi : IGoogleApi
         return doc.ValueKind == JsonValueKind.Object && Str(doc, "name") != null ? Location(doc, null) : await BusinessLocationAsync(c, locationName, ct);
     }
 
+    public async Task<(string Name, string? Url)> CreateLocalPostAsync(GoogleClient c, string accountName, string locationName, string summary, string actionType, string? url, CancellationToken ct = default)
+    {
+        var parent = $"{accountName}/{locationName}";   // accounts/1/locations/2
+        var body = new Dictionary<string, object> { ["languageCode"] = "en", ["summary"] = summary, ["topicType"] = "STANDARD" };
+        if (!string.IsNullOrEmpty(url) && actionType != "CALL") body["callToAction"] = new { actionType, url };
+        var doc = await CallAsync(c, HttpMethod.Post, $"https://mybusiness.googleapis.com/v4/{parent}/localPosts", body, ct);
+        return (Str(doc, "name") ?? string.Empty, Str(doc, "searchUrl"));
+    }
+
     private static GbpLocation Location(JsonElement l, string? account)
     {
         string? Inner(string obj, string name) => l.TryGetProperty(obj, out var o) && o.ValueKind == JsonValueKind.Object ? Str(o, name) : null;

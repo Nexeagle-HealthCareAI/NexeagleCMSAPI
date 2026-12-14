@@ -64,6 +64,9 @@ public class CmsDbContext : DbContext
     public DbSet<WaAutoRulesRow> WaAutoRules => Set<WaAutoRulesRow>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
+    public DbSet<BrandQuestion> BrandQuestions => Set<BrandQuestion>();
+    public DbSet<BrandAnswer> BrandAnswers => Set<BrandAnswer>();
+    public DbSet<BrandPiece> BrandPieces => Set<BrandPiece>();
     public DbSet<BrandChannel> BrandChannels => Set<BrandChannel>();
     public DbSet<SocialAccount> SocialAccounts => Set<SocialAccount>();
     public DbSet<SocialAccountDaily> SocialAccountDaily => Set<SocialAccountDaily>();
@@ -1096,6 +1099,37 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Action).HasMaxLength(20).IsRequired();
             e.Property(x => x.Reason).HasMaxLength(300);
             e.Property(x => x.ReplyText).HasMaxLength(2000);
+        });
+        // Brand Studio (46_CMSDatabase_Brand_Studio.sql)
+        b.Entity<BrandQuestion>(e =>
+        {
+            e.ToTable("BrandQuestions");
+            e.HasKey(x => x.QuestionId);
+            e.Property(x => x.QuestionId).ValueGeneratedNever();
+            e.Property(x => x.Brand).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Question).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Normalized).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.Brand, x.Normalized }).IsUnique();
+        });
+        b.Entity<BrandAnswer>(e =>
+        {
+            e.ToTable("BrandAnswers");
+            e.HasKey(x => x.AnswerId);
+            e.Property(x => x.AnswerId).ValueGeneratedNever();
+            e.Property(x => x.Body).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.QuestionId).IsUnique();
+        });
+        b.Entity<BrandPiece>(e =>
+        {
+            e.ToTable("BrandPieces");
+            e.HasKey(x => x.PieceId);
+            e.Property(x => x.PieceId).ValueGeneratedNever();
+            e.Property(x => x.Channel).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Body).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.QuestionId, x.Channel }).IsUnique();
         });
         b.Entity<BrandProfile>(e =>
         {

@@ -49,6 +49,8 @@ public class KeywordTests
             GscDays.Add(day);
             return Task.FromResult(Gsc?.Invoke(day) ?? new List<GscQueryPageRow>());
         }
+        public Task<(string Name, string? Url)> CreateLocalPostAsync(GoogleClient c, string accountName, string locationName, string summary, string actionType, string? url, CancellationToken ct = default) =>
+            Task.FromResult(("accounts/1/locations/2/localPosts/3", (string?)null));
         public Task<List<GbpLocation>> BusinessLocationsAsync(GoogleClient c, CancellationToken ct = default) => Task.FromResult(new List<GbpLocation>());
         public Task<GbpLocation> BusinessLocationAsync(GoogleClient c, string locationName, CancellationToken ct = default) => Task.FromResult(new GbpLocation { Name = locationName });
         public Task<GbpLocation> UpdateBusinessLocationAsync(GoogleClient c, string locationName, System.Text.Json.Nodes.JsonObject patch, string updateMask, CancellationToken ct = default) =>

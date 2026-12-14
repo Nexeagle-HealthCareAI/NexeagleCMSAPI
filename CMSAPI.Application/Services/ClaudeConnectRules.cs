@@ -92,6 +92,7 @@ public static class ClaudeConnectRules
         if (permissions.Contains("social.view"))
             areas.Add(permissions.Contains("social.reply") ? "Facebook & Instagram enquiries (stages, set answers)" : "Facebook & Instagram enquiries (read only)");
         if (permissions.Contains("website.view")) areas.Add(permissions.Contains("website.edit") ? "Manage Website (coverage, fix list, page text drafts)" : "Manage Website (read only)");
+        if (permissions.Contains("brand.view")) areas.Add(permissions.Contains("brand.write") ? "Brand Studio (question bank, answer and post drafts)" : "Brand Studio (read only)");
         return areas;
     }
 
@@ -148,6 +149,13 @@ public static class ClaudeConnectRules
                 ? "See how Doctor Dekho and the NexEagle website cover each town, check pages, and draft page text"
                 : "See how Doctor Dekho and the NexEagle website cover each town, and check pages");
             never.Add("Put page text live or change the places a site serves: a person applies it in Manage Website");
+        }
+        if (permissions.Contains("brand.view"))
+        {
+            can.Add(permissions.Contains("brand.write")
+                ? "See the Brand Studio question bank and briefs, add questions, and write answers and channel posts as drafts or send an answer for review"
+                : "See the Brand Studio question bank, briefs, answers and what was posted");
+            never.Add("Approve a Brand Studio answer or post anything: a doctor, an editor or a manager approves, and a person posts");
         }
 
         never.Add(permissions.Contains("whatsapp.reply")

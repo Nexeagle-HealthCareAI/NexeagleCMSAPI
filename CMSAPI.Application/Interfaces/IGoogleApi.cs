@@ -39,6 +39,8 @@ public interface IGoogleApi
     Task<GbpLocation> BusinessLocationAsync(GoogleClient c, string locationName, CancellationToken ct = default);
     /// <summary>locations.patch with an updateMask; returns the location as Google has it afterwards.</summary>
     Task<GbpLocation> UpdateBusinessLocationAsync(GoogleClient c, string locationName, System.Text.Json.Nodes.JsonObject patch, string updateMask, CancellationToken ct = default);
+    /// <summary>A Business Profile post (v4 localPosts, topic STANDARD) with a button; returns Google's post name and its link.</summary>
+    Task<(string Name, string? Url)> CreateLocalPostAsync(GoogleClient c, string accountName, string locationName, string summary, string actionType, string? url, CancellationToken ct = default);
 }
 
 /// <summary>A Business Profile location, as far as the CMS uses it.</summary>
