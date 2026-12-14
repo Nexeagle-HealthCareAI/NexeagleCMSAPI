@@ -227,4 +227,35 @@ public class SeoMonitorTests
         Assert.Contains(all, t => t.Name == "condition_name_save");
         Assert.Empty(tools.List(new ConnectedUser { Permissions = new HashSet<string>() }));
     }
+
+    [Fact]
+    public void Bing_is_told_only_about_live_new_or_changed_indexable_pages()
+    {
+        Assert.True(SeoRules.IsLiveBase("https://doctordekho.nexeagle.com"));
+        Assert.False(SeoRules.IsLiveBase("https://doctordekho-dev.nexeagle.com"));
+        Assert.False(SeoRules.IsLiveBase("http://nexeagle.com"));
+        Assert.True(SeoRules.ValidIndexNowKey(SeoRules.NewIndexNowKey()));
+        Assert.False(SeoRules.ValidIndexNowKey("short"));
+
+        var print = SeoRules.ContentPrint("abc", "Title");
+        Assert.NotEqual(print, SeoRules.ContentPrint("abc", "Other title"));
+        var pages = new[]
+        {
+            new SeoRules.IndexNowPage("/b", 200, true, false, null, print, print),                       // unchanged
+            new SeoRules.IndexNowPage("/c", 200, true, false, null, print, "old"),                       // changed
+            new SeoRules.IndexNowPage("/a", 200, true, false, "https://x/a", print, null),               // new
+            new SeoRules.IndexNowPage("/gone", 404, true, false, null, print, null),
+            new SeoRules.IndexNowPage("/hidden", 200, true, true, null, print, null),
+            new SeoRules.IndexNowPage("/dup", 200, true, false, "https://x/a", print, null),             // canonical elsewhere
+            new SeoRules.IndexNowPage("/old", 200, false, false, null, print, null),                     // left the sitemap
+        };
+        Assert.Equal(new[] { "/a", "/c" }, SeoRules.IndexNowDue(pages));
+
+        using var body = JsonDocument.Parse(SeoRules.IndexNowBody("https://doctordekho.nexeagle.com/", "k1234567", new[] { "/", "/a" }));
+        Assert.Equal("doctordekho.nexeagle.com", body.RootElement.GetProperty("host").GetString());
+        Assert.Equal("https://doctordekho.nexeagle.com/indexnow-key.txt", body.RootElement.GetProperty("keyLocation").GetString());
+        Assert.Equal("https://doctordekho.nexeagle.com/a", body.RootElement.GetProperty("urlList")[1].GetString());
+        Assert.True(SeoRules.IndexNowAnswer(202, null).Ok);
+        Assert.Contains("indexnow-key.txt", SeoRules.IndexNowAnswer(403, null).Plain);
+    }
 }

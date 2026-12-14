@@ -10,7 +10,8 @@ namespace CMSAPI.Services;
 /// The SEO monitor in the background (ISeoMonitorService):
 ///   * every 10 minutes: each site's home page answers (uptime);
 ///   * every night after 01:00 India time: reads up to Seo:PagesPerNight sitemap pages per site (default 400), oldest first,
-///     for errors, structured data, links and near-copies; and PageSpeed Insights for the busiest pages (weekly each);
+///     for errors, structured data, links and near-copies; PageSpeed Insights for the busiest pages (weekly each); and then
+///     tells Bing (IndexNow) which pages are new or changed (live sites only; Seo:IndexNow=false turns it off);
 ///   * Mondays after 08:00 India time: the weekly report per site.
 /// Seo:Enabled=false turns it off.
 /// </summary>
@@ -50,7 +51,8 @@ public class SeoWorker : BackgroundService
                     {
                         var read = await seo.ReadPagesAsync(site, max, stoppingToken);
                         var vitals = await seo.ReadVitalsAsync(site, 5, stoppingToken);
-                        _logger.LogInformation("SEO monitor: {Site} {Pages} pages and {Vitals} speed checks read.", site, read, vitals);
+                        var sent = await seo.SendIndexNowAsync(null, site, stoppingToken);
+                        _logger.LogInformation("SEO monitor: {Site} {Pages} pages and {Vitals} speed checks read; IndexNow: {IndexNow}.", site, read, vitals, sent.Data?.Plain);
                     }
                 }
                 var made = await seo.WeeklyReportsAsync(stoppingToken);

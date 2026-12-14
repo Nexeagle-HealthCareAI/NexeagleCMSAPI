@@ -76,4 +76,18 @@ public class WebsiteFetcher : IWebsiteFetcher
             return null;
         }
     }
+
+    public async Task<(int Status, string Body)> PostJsonAsync(string url, string json, CancellationToken ct = default)
+    {
+        try
+        {
+            using var content = new StringContent(json, System.Text.Encoding.UTF8, "application/json");
+            using var res = await _http.PostAsync(url, content, ct);
+            return ((int)res.StatusCode, await res.Content.ReadAsStringAsync(ct));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return (0, ex.Message);
+        }
+    }
 }

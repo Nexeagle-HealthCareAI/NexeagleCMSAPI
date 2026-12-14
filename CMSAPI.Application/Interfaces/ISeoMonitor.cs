@@ -20,6 +20,10 @@ public interface ISeoMonitorService
     Task<List<PublicConditionNameDto>> PublicConditionNamesAsync(CancellationToken ct = default);
     /// <summary>The monitor's items for Today's ranked to-do list.</summary>
     Task<List<FixItemDto>> TasksAsync(string site, CancellationToken ct = default);
+    /// <summary>The site's IndexNow key, made on first use; null for an unknown site. Public: the site serves it at /indexnow-key.txt.</summary>
+    Task<string?> IndexNowKeyAsync(string site, CancellationToken ct = default);
+    /// <summary>Sends the site's new and changed pages to IndexNow (Bing). With actor: a person pressed "Send now".</summary>
+    Task<WorkResult<IndexNowDto>> SendIndexNowAsync(WebsiteActor? actor, string site, CancellationToken ct = default);
 
     // Background (SeoWorker)
     Task<int> ReadPagesAsync(string site, int max, CancellationToken ct = default);

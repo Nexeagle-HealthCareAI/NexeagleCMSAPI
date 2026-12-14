@@ -65,6 +65,7 @@ public class CmsDbContext : DbContext
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<SeoPage> SeoPages => Set<SeoPage>();
+    public DbSet<SeoSite> SeoSites => Set<SeoSite>();
     public DbSet<SeoUptimeCheck> SeoUptime => Set<SeoUptimeCheck>();
     public DbSet<SeoVital> SeoVitals => Set<SeoVital>();
     public DbSet<SeoReport> SeoReports => Set<SeoReport>();
@@ -1202,6 +1203,7 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Site).HasMaxLength(20);
             e.Property(x => x.Path).HasMaxLength(400);
         });
+        b.Entity<SeoSite>(e => { e.ToTable("SeoSites"); e.HasKey(x => x.Site); });
         b.Entity<SeoUptimeCheck>(e => { e.ToTable("SeoUptime"); e.HasKey(x => x.UptimeId); });
         b.Entity<SeoVital>(e => { e.ToTable("SeoVitals"); e.HasKey(x => new { x.Site, x.Path }); e.Property(x => x.Cls).HasPrecision(6, 3); });
         b.Entity<SeoReport>(e => { e.ToTable("SeoReports"); e.HasKey(x => x.ReportId); });

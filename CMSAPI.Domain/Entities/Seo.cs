@@ -21,6 +21,21 @@ public class SeoPage
     public bool InSitemap { get; set; } = true;
     public string? Error { get; set; }
     public DateTime CheckedAt { get; set; }
+    /// <summary>What the page looked like when it was last sent to IndexNow (SeoRules.ContentPrint), and when.</summary>
+    public string? SentPrint { get; set; }
+    public DateTime? SentAt { get; set; }
+}
+
+/// <summary>A site's IndexNow key and its last send (script 51).</summary>
+public class SeoSite
+{
+    public string Site { get; set; } = string.Empty;
+    public string IndexNowKey { get; set; } = string.Empty;
+    public DateTime? IndexNowSentAt { get; set; }
+    public int? IndexNowLastStatus { get; set; }
+    public int? IndexNowLastCount { get; set; }
+    public string? IndexNowError { get; set; }
+    public int IndexNowTotal { get; set; }
 }
 
 /// <summary>One look at a site's home page (every 10 minutes, kept 30 days).</summary>

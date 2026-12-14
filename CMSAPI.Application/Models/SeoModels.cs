@@ -119,8 +119,25 @@ public class VitalDto
     public string? Error { get; set; }
 }
 
+/// <summary>Telling Bing (IndexNow) about new and changed pages.</summary>
+public class IndexNowDto
+{
+    /// <summary>False on a test site: only the live addresses are sent.</summary>
+    public bool Enabled { get; set; }
+    public string? KeyUrl { get; set; }
+    public DateTime? LastSentAt { get; set; }
+    public int? LastStatus { get; set; }
+    public int? LastCount { get; set; }
+    public string? LastError { get; set; }
+    public string Plain { get; set; } = string.Empty;
+    public int Total { get; set; }
+    /// <summary>Pages new or changed since they were last sent.</summary>
+    public int Waiting { get; set; }
+}
+
 public class SiteHealthDto
 {
+    public IndexNowDto IndexNow { get; set; } = new();
     public string Site { get; set; } = "doctordekho";
     public int SitemapPages { get; set; }
     public int PagesRead { get; set; }

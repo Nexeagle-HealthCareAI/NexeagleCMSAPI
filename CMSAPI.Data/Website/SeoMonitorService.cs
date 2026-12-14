@@ -123,6 +123,7 @@ public class SeoMonitorService : ISeoMonitorService
                 issues.Add(new SeoIssueDto { Kind = "slow", Path = v.Path, Impressions = impressions.GetValueOrDefault(v.Path), Priority = 2, Plain = v.Plain, Action = "Make the page lighter on phones: smaller images, less script at the start, fixed sizes for images and boxes." });
             foreach (var i in issues) i.Label = i.Path.StartsWith('/') ? WebsiteRules.Label(i.Path, places) : i.Path;
             dto.Issues = issues.OrderBy(i => i.Priority).ThenByDescending(i => i.Impressions).Take(400).ToList();
+            dto.IndexNow = await IndexNowStatusAsync(s, pages, ct);
             dto.Counts = issues.GroupBy(i => i.Kind).ToDictionary(g => g.Key, g => g.Count());
             return dto;
         }))!;
@@ -439,6 +440,77 @@ public class SeoMonitorService : ISeoMonitorService
                 .Select(n => new PublicConditionNameDto { Slug = n.Slug, Hindi = n.Hindi, Hinglish = SeoRules.HinglishParts(n.Hinglish) }).ToList();
         }))!;
 
+    // ── IndexNow (Bing) ─────────────────────────────────────────────────────
+
+    private static SeoRules.IndexNowPage Facts2(SeoPage p) =>
+        new(p.Path, p.Status, p.InSitemap, p.NoIndex, p.Canonical, SeoRules.ContentPrint(p.TextPrint, p.Title), p.SentPrint);
+
+    private bool IndexNowOn(string site) =>
+        !string.Equals(_config["Seo:IndexNow"], "false", StringComparison.OrdinalIgnoreCase) && SeoRules.IsLiveBase(Base(site));
+
+    private async Task<SeoSite> SiteRowAsync(string site, CancellationToken ct)
+    {
+        var row = await _db.SeoSites.FirstOrDefaultAsync(x => x.Site == site, ct);
+        if (row != null && SeoRules.ValidIndexNowKey(row.IndexNowKey)) return row;
+        if (row == null) { row = new SeoSite { Site = site }; _db.SeoSites.Add(row); }
+        row.IndexNowKey = SeoRules.NewIndexNowKey();
+        await _db.SaveChangesAsync(ct);
+        return row;
+    }
+
+    public async Task<string?> IndexNowKeyAsync(string site, CancellationToken ct = default)
+    {
+        var s = (site ?? string.Empty).Trim().ToLowerInvariant();
+        if (!WebsiteRules.Sites.Contains(s)) return null;
+        return (await _cache.GetOrCreateAsync($"seo:indexnow-key:{s}", async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+            return (await SiteRowAsync(s, ct)).IndexNowKey;
+        }));
+    }
+
+    private async Task<IndexNowDto> IndexNowStatusAsync(string site, List<SeoPage> pages, CancellationToken ct)
+    {
+        var row = await _db.SeoSites.AsNoTracking().FirstOrDefaultAsync(x => x.Site == site, ct);
+        var on = IndexNowOn(site);
+        var dto = new IndexNowDto
+        {
+            Enabled = on, KeyUrl = Base(site) + "/indexnow-key.txt", LastSentAt = row?.IndexNowSentAt, LastStatus = row?.IndexNowLastStatus,
+            LastCount = row?.IndexNowLastCount, LastError = row?.IndexNowError, Total = row?.IndexNowTotal ?? 0,
+            Waiting = SeoRules.IndexNowDue(pages.Select(Facts2)).Count,
+        };
+        dto.Plain = !on ? "Only the live sites are sent to Bing; this CMS points at a test site."
+            : row?.IndexNowSentAt == null ? "Not sent yet: the CMS sends new and changed pages after it reads the site each night."
+            : row.IndexNowError ?? SeoRules.IndexNowAnswer(row.IndexNowLastStatus ?? 0, null).Plain;
+        return dto;
+    }
+
+    public async Task<WorkResult<IndexNowDto>> SendIndexNowAsync(WebsiteActor? actor, string site, CancellationToken ct = default)
+    {
+        if (actor != null && !actor.CanEdit) return WorkResult<IndexNowDto>.Fail(403, "Sending pages to Bing needs \"Edit the website\".");
+        var s = WebsiteRules.SiteOrDefault(site);
+        var pages = await _db.SeoPages.Where(p => p.Site == s).ToListAsync(ct);
+        if (!IndexNowOn(s)) return WorkResult<IndexNowDto>.Success(await IndexNowStatusAsync(s, pages, ct));
+        var row = await SiteRowAsync(s, ct);
+        var due = SeoRules.IndexNowDue(pages.Select(Facts2));
+        if (due.Count > 0)
+        {
+            var (status, body) = await _fetch.PostJsonAsync("https://api.indexnow.org/indexnow", SeoRules.IndexNowBody(Base(s), row.IndexNowKey, due), ct);
+            var (ok, plain) = SeoRules.IndexNowAnswer(status, body.Length > 200 ? body[..200] : body);
+            row.IndexNowSentAt = _now(); row.IndexNowLastStatus = status; row.IndexNowLastCount = due.Count; row.IndexNowError = ok ? null : Cut(plain, 300);
+            if (ok)
+            {
+                row.IndexNowTotal += due.Count;
+                var set = due.ToHashSet();
+                foreach (var p in pages.Where(p => set.Contains(p.Path))) { p.SentPrint = SeoRules.ContentPrint(p.TextPrint, p.Title); p.SentAt = _now(); }
+            }
+            await _db.SaveChangesAsync(ct);
+            _cache.Remove($"seo:health:{s}");
+            if (!ok && actor != null) return WorkResult<IndexNowDto>.Fail(502, plain);
+        }
+        return WorkResult<IndexNowDto>.Success(await IndexNowStatusAsync(s, pages, ct));
+    }
+
     // ── Tasks for Today ─────────────────────────────────────────────────────
 
     public async Task<List<FixItemDto>> TasksAsync(string site, CancellationToken ct = default)
@@ -457,6 +529,8 @@ public class SeoMonitorService : ISeoMonitorService
             });
         foreach (var i in health.Issues.Where(i => i.Kind is "page-error" or "broken-link" or "schema" or "noindex" or "canonical" or "slow").Take(8))
             list.Add(new FixItemDto { Kind = i.Kind, Priority = i.Priority, Path = i.Path, OtherPath = i.OtherPath, Label = i.Label, Impressions = i.Impressions, Title = $"{Title(i.Kind)}: {i.Label}", Detail = i.Plain, Action = i.Action });
+        if (health.IndexNow.Enabled && health.IndexNow.LastError != null)
+            list.Add(new FixItemDto { Kind = "indexnow", Priority = 2, Title = "Bing is not taking the site's new pages", Detail = health.IndexNow.LastError, Action = "Open Health: check the key at /indexnow-key.txt, then Send now." });
         var orphans = health.Issues.Where(i => i.Kind == "orphan").ToList();
         if (orphans.Count > 0)
             list.Add(new FixItemDto { Kind = "orphan", Priority = 3, Path = orphans[0].Path, Label = orphans[0].Label, Impressions = orphans.Sum(o => o.Impressions), Title = $"{orphans.Count} page(s) nothing links to", Detail = $"For example {orphans[0].Label}.", Action = orphans[0].Action });

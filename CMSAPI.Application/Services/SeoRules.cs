@@ -581,6 +581,56 @@ public static class SeoRules
         return map;
     }
 
+    // ── IndexNow (Bing) ─────────────────────────────────────────────────────
+
+    /// <summary>The live hosts. IndexNow is only told about these, so a test CMS can never send test addresses.</summary>
+    public static readonly string[] LiveHosts = { "doctordekho.nexeagle.com", "nexeagle.com" };
+
+    public static bool IsLiveBase(string baseUrl) =>
+        Uri.TryCreate(baseUrl, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && LiveHosts.Contains(u.Host.ToLowerInvariant());
+
+    /// <summary>A new key: 32 lower-case hex characters (IndexNow allows 8 to 128 of a-z, A-Z, 0-9 and dashes).</summary>
+    public static string NewIndexNowKey() => Guid.NewGuid().ToString("N");
+
+    public static bool ValidIndexNowKey(string? key) => key != null && Regex.IsMatch(key, "^[a-zA-Z0-9-]{8,128}$");
+
+    /// <summary>What a page looks like, for "has it changed since it was sent": its text fingerprint and its title.</summary>
+    public static string ContentPrint(string? textPrint, string? title) => $"{textPrint ?? "-"}:{Fnv(title ?? string.Empty):x16}";
+
+    public record IndexNowPage(string Path, int Status, bool InSitemap, bool NoIndex, string? Canonical, string Print, string? SentPrint);
+
+    /// <summary>
+    /// The pages to send: in the sitemap, answering 200, indexable, canonical to themselves, and new or changed since they were
+    /// last sent. Never-sent pages first. IndexNow takes at most 10,000 addresses a call.
+    /// </summary>
+    public static List<string> IndexNowDue(IEnumerable<IndexNowPage> pages, int max = 10_000) =>
+        pages.Where(p => p.InSitemap && p.Status == 200 && !p.NoIndex
+                         && (p.Canonical == null || WebsiteRules.NormalizePath(p.Canonical) == p.Path)
+                         && p.SentPrint != p.Print)
+            .OrderBy(p => p.SentPrint == null ? 0 : 1).ThenBy(p => p.Path, StringComparer.Ordinal)
+            .Select(p => p.Path).Take(max).ToList();
+
+    /// <summary>The IndexNow request body for a site's pages.</summary>
+    public static string IndexNowBody(string baseUrl, string key, IEnumerable<string> paths)
+    {
+        var b = baseUrl.TrimEnd('/');
+        var host = new Uri(b).Host;
+        return JsonSerializer.Serialize(new { host, key, keyLocation = $"{b}/indexnow-key.txt", urlList = paths.Select(p => b + (p == "/" ? "/" : p)).ToList() });
+    }
+
+    /// <summary>IndexNow's answer in plain words (200 and 202 are both accepted).</summary>
+    public static (bool Ok, string Plain) IndexNowAnswer(int status, string? body) => status switch
+    {
+        200 => (true, "Bing has the addresses."),
+        202 => (true, "Bing took the addresses and is checking the site's key."),
+        400 => (false, "Bing refused the request as badly formed."),
+        403 => (false, "Bing could not confirm the key: check that /indexnow-key.txt on the site shows the same key as the CMS."),
+        422 => (false, "Bing refused addresses that are not on this site."),
+        429 => (false, "Bing says too many requests; the CMS tries again tomorrow."),
+        0 => (false, "Bing could not be reached: " + (body ?? "no answer") + "."),
+        _ => (false, $"Bing answered {status}."),
+    };
+
     // ── The ranked to-do list ───────────────────────────────────────────────
 
     /// <summary>

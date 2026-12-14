@@ -140,6 +140,6 @@ public class SeoTools : ICmsToolSet
     {
         var issues = h.Issues.Where(i => string.IsNullOrEmpty(kind) || i.Kind == kind).Take(60);
         return Json($"{h.PagesRead} of {h.SitemapPages} sitemap pages read (oldest {h.OldestRead:d MMM}). Uptime and Core Web Vitals included; issues busiest first.",
-            new { h.Uptime, h.Counts, Vitals = h.Vitals.Take(15), Issues = issues });
+            new { h.Uptime, h.IndexNow, h.Counts, Vitals = h.Vitals.Take(15), Issues = issues });
     }
 }

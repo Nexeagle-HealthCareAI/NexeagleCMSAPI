@@ -12,6 +12,7 @@ namespace CMSAPI.Controllers;
 //   POST website/public/doctordekho/badge-seen   the site's badge was shown on another site (only for doctors already listed)
 //   GET website/public/{site}/review-link         the brand's Google "write a review" link (Business profile), or null
 //   GET website/public/doctordekho/condition-names Hindi and Hinglish names of condition pages added in the CMS
+//   GET website/public/{site}/indexnow-key          the site's IndexNow key as plain text (the site serves it at /indexnow-key.txt)
 [AllowAnonymous]
 [ApiController]
 [ApiVersion("1.0")]
@@ -45,6 +46,11 @@ public class WebsitePublicController : ControllerBase
     [ResponseCache(Duration = 600, Location = ResponseCacheLocation.Any)]
     public async Task<IActionResult> ConditionNames([FromServices] ISeoMonitorService seo, CancellationToken ct) =>
         Ok(new { success = true, data = await seo.PublicConditionNamesAsync(ct) });
+
+    [HttpGet("{site}/indexnow-key")]
+    [ResponseCache(Duration = 600, Location = ResponseCacheLocation.Any)]
+    public async Task<IActionResult> IndexNowKey([FromServices] ISeoMonitorService seo, string site, CancellationToken ct) =>
+        await seo.IndexNowKeyAsync(site, ct) is { } key ? Content(key, "text/plain") : NotFound();
 
     [HttpGet("{site}/page-texts")]
     [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any)]

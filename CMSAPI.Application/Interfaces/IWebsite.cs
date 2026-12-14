@@ -45,6 +45,8 @@ public interface IWebsiteFetcher
     Task<(int Status, string Html, long Milliseconds, string? Error)> PageAsync(string url, CancellationToken ct = default);
     /// <summary>Google PageSpeed Insights for a page on phones (performance only), as Google's JSON, or null when it could not be reached.</summary>
     Task<string?> PageSpeedAsync(string url, CancellationToken ct = default);
+    /// <summary>POSTs JSON and returns the answer code and body (0 and the error when it could not be sent).</summary>
+    Task<(int Status, string Body)> PostJsonAsync(string url, string json, CancellationToken ct = default);
 }
 
 /// <summary>

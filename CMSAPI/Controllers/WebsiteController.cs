@@ -127,6 +127,10 @@ public class WebsiteController : ControllerBase
         return Ok(new { success = true, data = n, message = n == 0 ? "The sitemap could not be read; try again later." : $"{n} pages read. The rest are read in the background each night." });
     }
 
+    [HttpPost("seo/indexnow")]
+    public async Task<IActionResult> IndexNow([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) =>
+        Reply(await seo.SendIndexNowAsync(Actor, site ?? "doctordekho", ct));
+
     [HttpGet("seo/ai")]
     public async Task<IActionResult> Ai([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) => Data(await seo.AiAsync(site, ct));
 
