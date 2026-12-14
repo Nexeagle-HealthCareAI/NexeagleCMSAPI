@@ -56,6 +56,11 @@ public class GoogleTests
             Task.FromResult(new List<GscRow> { new() { Key = "hospital software", Clicks = 12, Impressions = 300, Position = 6.2 } });
         public Task<List<GscQueryPageRow>> SearchConsoleDayAsync(GoogleClient c, string site, DateOnly day, int max, CancellationToken ct = default) =>
             Task.FromResult(new List<GscQueryPageRow>());
+        public Task<List<GbpReview>> ReviewsAsync(GoogleClient c, string accountName, string locationName, int max, CancellationToken ct = default) => Task.FromResult(new List<GbpReview>());
+        public Task ReplyToReviewAsync(GoogleClient c, string reviewName, string comment, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<GscInspection> InspectUrlAsync(GoogleClient c, string site, string url, CancellationToken ct = default) => Task.FromResult(new GscInspection());
+        public Task<List<GscSitemap>> SitemapsAsync(GoogleClient c, string site, CancellationToken ct = default) => Task.FromResult(new List<GscSitemap>());
+        public Task SubmitSitemapAsync(GoogleClient c, string site, string sitemapUrl, CancellationToken ct = default) => Task.CompletedTask;
         public Task<(string Name, string? Url)> CreateLocalPostAsync(GoogleClient c, string accountName, string locationName, string summary, string actionType, string? url, CancellationToken ct = default) =>
             Task.FromResult(("accounts/1/locations/2/localPosts/3", (string?)null));
         public Task<List<GbpLocation>> BusinessLocationsAsync(GoogleClient c, CancellationToken ct = default) => Task.FromResult(new List<GbpLocation>());

@@ -179,6 +179,9 @@ builder.Services.AddScoped<IWaAutoService, CMSAPI.Data.WhatsApp.WaAutoService>()
 builder.Services.AddScoped<IBrandProfileService, CMSAPI.Data.Marketing.BrandProfileService>();
 builder.Services.AddScoped<ISocialAutoService, CMSAPI.Data.Social.SocialAutoService>();
 builder.Services.AddScoped<IBrandStudioService, CMSAPI.Data.Marketing.BrandStudioService>();
+builder.Services.AddScoped<IGoogleReviewsService, CMSAPI.Data.Google.GoogleReviewsService>();
+builder.Services.AddScoped<IGoogleIndexService, CMSAPI.Data.Google.GoogleIndexService>();
+builder.Services.AddScoped<IGoogleAdsAdviceService, CMSAPI.Data.Google.GoogleAdsAdviceService>();
 builder.Services.AddScoped<IWaContactService, CMSAPI.Data.WhatsApp.WaContactService>();
 builder.Services.AddScoped<IWaTemplateService, CMSAPI.Data.WhatsApp.WaTemplateService>();
 builder.Services.AddScoped<IWaBroadcastService, CMSAPI.Data.WhatsApp.WaBroadcastService>();
@@ -251,6 +254,7 @@ builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Appli
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.WhatsAppTools>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.SocialEnquiryTools>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.StudioTools>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.GoogleMarketingTools>();
 // Docs tab: uploaded files go to the S3-compatible store (MinIO / E2E Object Storage) when all three
 // settings are there; without them pages still work and uploads are refused with a clear message.
 // The deploy workflow writes them (Storage__PublicBaseUrl, Storage__Minio__AccessKey, __SecretKey).

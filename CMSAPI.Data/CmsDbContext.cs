@@ -65,6 +65,10 @@ public class CmsDbContext : DbContext
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<BrandQuestion> BrandQuestions => Set<BrandQuestion>();
+    public DbSet<GoogleReview> GoogleReviews => Set<GoogleReview>();
+    public DbSet<GoogleReviewSettings> GoogleReviewSettings => Set<GoogleReviewSettings>();
+    public DbSet<GoogleIndexCheck> GoogleIndexChecks => Set<GoogleIndexCheck>();
+    public DbSet<GoogleSitemapRow> GoogleSitemaps => Set<GoogleSitemapRow>();
     public DbSet<BrandAnswer> BrandAnswers => Set<BrandAnswer>();
     public DbSet<BrandPiece> BrandPieces => Set<BrandPiece>();
     public DbSet<BrandChannel> BrandChannels => Set<BrandChannel>();
@@ -1099,6 +1103,41 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Action).HasMaxLength(20).IsRequired();
             e.Property(x => x.Reason).HasMaxLength(300);
             e.Property(x => x.ReplyText).HasMaxLength(2000);
+        });
+        // Google reviews and indexing (47_CMSDatabase_Google_Reviews_Indexing.sql)
+        b.Entity<GoogleReview>(e =>
+        {
+            e.ToTable("GoogleReviews");
+            e.HasKey(x => x.ReviewId);
+            e.Property(x => x.ReviewId).ValueGeneratedNever();
+            e.Property(x => x.Brand).HasMaxLength(30).IsRequired();
+            e.Property(x => x.ReviewName).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.ReviewName).IsUnique();
+        });
+        b.Entity<GoogleReviewSettings>(e =>
+        {
+            e.ToTable("GoogleReviewSettings");
+            e.HasKey(x => x.SettingsId);
+            e.Property(x => x.SettingsId).ValueGeneratedNever();
+        });
+        b.Entity<GoogleIndexCheck>(e =>
+        {
+            e.ToTable("GoogleIndexChecks");
+            e.HasKey(x => x.CheckId);
+            e.Property(x => x.CheckId).ValueGeneratedNever();
+            e.Property(x => x.Site).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Url).HasMaxLength(800).IsRequired();
+            e.HasIndex(x => new { x.Site, x.Url }).IsUnique();
+        });
+        b.Entity<GoogleSitemapRow>(e =>
+        {
+            e.ToTable("GoogleSitemaps");
+            e.HasKey(x => x.SitemapId);
+            e.Property(x => x.SitemapId).ValueGeneratedNever();
+            e.Property(x => x.Site).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Path).HasMaxLength(800).IsRequired();
+            e.HasIndex(x => new { x.Site, x.Path }).IsUnique();
         });
         // Brand Studio (46_CMSDatabase_Brand_Studio.sql)
         b.Entity<BrandQuestion>(e =>

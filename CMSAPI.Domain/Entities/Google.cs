@@ -77,3 +77,84 @@ public class GoogleConversionUpload
     public int Attempts { get; set; } = 1;
     public DateTime SentAt { get; set; }
 }
+
+// Reviews and indexing (47_CMSDatabase_Google_Reviews_Indexing.sql)
+
+public class GoogleReview
+{
+    public Guid ReviewId { get; set; }
+    public Guid AccountId { get; set; }
+    public string Brand { get; set; } = string.Empty;
+    public string ReviewName { get; set; } = string.Empty;
+    public string? ReviewerName { get; set; }
+    public byte Stars { get; set; }
+    public string? Comment { get; set; }
+    public string Language { get; set; } = "en";
+    public DateTime WrittenAt { get; set; }
+    public DateTime EditedAt { get; set; }
+    public string? ReplyText { get; set; }
+    public DateTime? ReplyAt { get; set; }
+    public string? RepliedBy { get; set; }
+    public bool IsAutoReply { get; set; }
+    /// <summary>New / Draft / NeedsPerson / Replied / Skipped</summary>
+    public string Status { get; set; } = "New";
+    public string? NeedsPersonReason { get; set; }
+    public bool Urgent { get; set; }
+    public string? DraftText { get; set; }
+    public string? DraftBy { get; set; }
+    public DateTime? DraftAt { get; set; }
+    public string? Error { get; set; }
+    public DateTime? CheckedAt { get; set; }
+    public DateTime FirstSeenAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class GoogleReviewSettings
+{
+    public int SettingsId { get; set; } = 1;
+    public bool AutoOn { get; set; }
+    public DateTime? OnSince { get; set; }
+    public byte MinStars { get; set; } = 4;
+    public int MaxPerDay { get; set; } = 20;
+    public string? SignOffDoctorDekho { get; set; }
+    public string? SignOffNexEagle { get; set; }
+    public string? UpdatedByName { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+public class GoogleIndexCheck
+{
+    public Guid CheckId { get; set; }
+    public Guid AccountId { get; set; }
+    public string Site { get; set; } = string.Empty;
+    public string Url { get; set; } = string.Empty;
+    /// <summary>new / busy / sitemap / asked</summary>
+    public string Why { get; set; } = "sitemap";
+    public string? Verdict { get; set; }
+    public string? CoverageState { get; set; }
+    public string? IndexingState { get; set; }
+    public string? RobotsState { get; set; }
+    public string? FetchState { get; set; }
+    public string? GoogleCanonical { get; set; }
+    public string? UserCanonical { get; set; }
+    public DateTime? LastCrawlAt { get; set; }
+    public int Impressions { get; set; }
+    public DateTime? CheckedAt { get; set; }
+    public string? Error { get; set; }
+    public DateTime FirstSeenAt { get; set; }
+}
+
+public class GoogleSitemapRow
+{
+    public Guid SitemapId { get; set; }
+    public Guid AccountId { get; set; }
+    public string Site { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
+    public DateTime? LastSubmitted { get; set; }
+    public DateTime? LastRead { get; set; }
+    public bool IsPending { get; set; }
+    public int Errors { get; set; }
+    public int Warnings { get; set; }
+    public long? Submitted { get; set; }
+    public DateTime CheckedAt { get; set; }
+}

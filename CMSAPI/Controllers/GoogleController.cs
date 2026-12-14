@@ -40,6 +40,7 @@ public class GoogleController : ControllerBase
         Name = User.FindFirst("name")?.Value ?? "Someone",
         CanAds = Has("google.ads"),
         CanConnect = Has("google.connect"),
+        CanReviews = Has("google.reviews"),
     };
 
     private IActionResult Reply<T>(WorkResult<T> result) => result.Ok
@@ -126,4 +127,53 @@ public class GoogleController : ControllerBase
 
     [HttpGet("leads")]
     public async Task<IActionResult> Leads([FromQuery] GoogleLeadQuery query) => Reply(await _leads.ListAsync(query));
+
+    // ── reviews, indexing and Ads suggestions (script 47) ───────────────────
+
+    [HttpGet("reviews")]
+    public async Task<IActionResult> Reviews([FromServices] IGoogleReviewsService reviews, [FromQuery] string? brand, [FromQuery] string? view) =>
+        Reply(await reviews.ListAsync(Actor, brand, view));
+
+    [HttpGet("reviews/counts")]
+    public async Task<IActionResult> ReviewCounts([FromServices] IGoogleReviewsService reviews) => Ok(new { success = true, data = await reviews.CountsAsync() });
+
+    [HttpPut("reviews/settings")]
+    public async Task<IActionResult> ReviewSettings([FromServices] IGoogleReviewsService reviews, [FromBody] GoogleReviewSettingsDto request) =>
+        Reply(await reviews.SaveSettingsAsync(Actor, request));
+
+    [HttpPut("reviews/{id:guid}/draft")]
+    public async Task<IActionResult> ReviewDraft([FromServices] IGoogleReviewsService reviews, Guid id, [FromBody] GoogleReviewReplyRequest request) =>
+        Reply(await reviews.SaveDraftAsync(Actor, id, request.Text));
+
+    [HttpPost("reviews/{id:guid}/reply")]
+    public async Task<IActionResult> ReviewReply([FromServices] IGoogleReviewsService reviews, Guid id, [FromBody] GoogleReviewReplyRequest request) =>
+        Reply(await reviews.PostAsync(Actor, id, request.Text));
+
+    [HttpPost("reviews/{id:guid}/skip")]
+    public async Task<IActionResult> ReviewSkip([FromServices] IGoogleReviewsService reviews, Guid id) => Reply(await reviews.SkipAsync(Actor, id));
+
+    [HttpPost("reviews/refresh")]
+    [HasPermission("google.reviews")]
+    public async Task<IActionResult> ReviewRefresh([FromServices] IGoogleReviewsService reviews)
+    {
+        var n = await reviews.SyncAsync(HttpContext.RequestAborted);
+        return Ok(new { success = true, data = n, message = n == 0 ? "Up to date." : $"{n} reviews read." });
+    }
+
+    [HttpGet("index")]
+    public async Task<IActionResult> Index([FromServices] IGoogleIndexService index, [FromQuery] Guid accountId, [FromQuery] string? view) =>
+        Reply(await index.OverviewAsync(accountId, view));
+
+    [HttpPost("index/inspect")]
+    public async Task<IActionResult> Inspect([FromServices] IGoogleIndexService index, [FromQuery] Guid accountId, [FromBody] GoogleInspectRequest request) =>
+        Reply(await index.InspectAsync(Actor, accountId, request.Url));
+
+    [HttpPost("index/sitemap")]
+    public async Task<IActionResult> Sitemap([FromServices] IGoogleIndexService index, [FromQuery] Guid accountId, [FromBody] GoogleSitemapRequest request) =>
+        Reply(await index.SubmitSitemapAsync(Actor, accountId, request.Url));
+
+    [HttpGet("ads/advice")]
+    [HasPermission("google.ads")]
+    public async Task<IActionResult> AdsAdvice([FromServices] IGoogleAdsAdviceService advice, [FromQuery] Guid accountId) =>
+        Reply(await advice.AdviceAsync(accountId, HttpContext.RequestAborted));
 }

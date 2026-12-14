@@ -85,7 +85,7 @@ public static class ClaudeConnectRules
         if (permissions.Contains("work.view")) areas.Add("Daily Work Board");
         if (permissions.Contains("health-wiki.manage")) areas.Add("Health Wiki (drafts, SEO check, sending for review)");
         if (permissions.Contains("keywords.view")) areas.Add(permissions.Contains("keywords.edit") ? "Keywords and SEO (with the content plan)" : "Keywords and SEO (read only)");
-        if (permissions.Contains("google.view")) areas.Add("Google Search, Analytics and leads (read only)");
+        if (permissions.Contains("google.view")) areas.Add(permissions.Contains("google.reviews") ? "Google Search, Analytics, leads, indexing and reviews (reply drafts)" : "Google Search, Analytics, leads, indexing and reviews (read only)");
         if (permissions.Contains("marketing.view")) areas.Add("Sales leads (read only)");
         if (permissions.Contains("whatsapp.view"))
             areas.Add(permissions.Contains("whatsapp.reply") ? "WhatsApp enquiries (stages, set answers) and broadcasts" : "WhatsApp enquiries and broadcasts (read only)");
@@ -128,7 +128,13 @@ public static class ClaudeConnectRules
             can.Add(permissions.Contains("keywords.edit")
                 ? "See keywords, search demand and topics for Doctor Dekho and the NexEagle website, and add to the content plan"
                 : "See keywords, search demand, topics and the content plan for Doctor Dekho and the NexEagle website");
-        if (permissions.Contains("google.view")) can.Add("See Google Search and Analytics figures and Google leads");
+        if (permissions.Contains("google.view"))
+        {
+            can.Add("See Google Search and Analytics figures, Google leads, which pages Google has not indexed and why, and Business Profile reviews");
+            if (permissions.Contains("google.reviews")) can.Add("Draft replies to Google reviews for a person to check and post");
+            if (permissions.Contains("google.ads")) can.Add("Suggest Google Ads changes: search terms to block, searches no ad covers, budget and cost hints");
+            never.Add("Post a reply to a Google review: a person posts it (only the team's praise replies go out on their own, when that switch is on)");
+        }
         if (permissions.Contains("marketing.view")) can.Add("See sales leads and their follow-ups");
         if (permissions.Contains("whatsapp.view"))
         {

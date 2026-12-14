@@ -41,6 +41,55 @@ public interface IGoogleApi
     Task<GbpLocation> UpdateBusinessLocationAsync(GoogleClient c, string locationName, System.Text.Json.Nodes.JsonObject patch, string updateMask, CancellationToken ct = default);
     /// <summary>A Business Profile post (v4 localPosts, topic STANDARD) with a button; returns Google's post name and its link.</summary>
     Task<(string Name, string? Url)> CreateLocalPostAsync(GoogleClient c, string accountName, string locationName, string summary, string actionType, string? url, CancellationToken ct = default);
+
+    // Reviews and indexing (script 47)
+    /// <summary>A location's reviews, most recently changed first (v4 reviews.list), up to max.</summary>
+    Task<List<GbpReview>> ReviewsAsync(GoogleClient c, string accountName, string locationName, int max, CancellationToken ct = default);
+    /// <summary>Puts (or replaces) the reply to a review; it shows publicly on Google.</summary>
+    Task ReplyToReviewAsync(GoogleClient c, string reviewName, string comment, CancellationToken ct = default);
+    /// <summary>Search Console URL Inspection: whether Google has the page in its index, and why not.</summary>
+    Task<GscInspection> InspectUrlAsync(GoogleClient c, string site, string url, CancellationToken ct = default);
+    Task<List<GscSitemap>> SitemapsAsync(GoogleClient c, string site, CancellationToken ct = default);
+    /// <summary>Asks Google to read a sitemap again (needs the webmasters scope).</summary>
+    Task SubmitSitemapAsync(GoogleClient c, string site, string sitemapUrl, CancellationToken ct = default);
+}
+
+public class GbpReview
+{
+    /// <summary>accounts/1/locations/2/reviews/3</summary>
+    public string Name { get; set; } = string.Empty;
+    public string? ReviewerName { get; set; }
+    public bool Anonymous { get; set; }
+    public int Stars { get; set; }
+    public string? Comment { get; set; }
+    public DateTime WrittenAt { get; set; }
+    public DateTime EditedAt { get; set; }
+    public string? Reply { get; set; }
+    public DateTime? ReplyAt { get; set; }
+}
+
+public class GscInspection
+{
+    /// <summary>PASS, PARTIAL, FAIL or NEUTRAL</summary>
+    public string? Verdict { get; set; }
+    public string? CoverageState { get; set; }
+    public string? IndexingState { get; set; }
+    public string? RobotsState { get; set; }
+    public string? FetchState { get; set; }
+    public string? GoogleCanonical { get; set; }
+    public string? UserCanonical { get; set; }
+    public DateTime? LastCrawlAt { get; set; }
+}
+
+public class GscSitemap
+{
+    public string Path { get; set; } = string.Empty;
+    public DateTime? LastSubmitted { get; set; }
+    public DateTime? LastRead { get; set; }
+    public bool IsPending { get; set; }
+    public int Errors { get; set; }
+    public int Warnings { get; set; }
+    public long? Submitted { get; set; }
 }
 
 /// <summary>A Business Profile location, as far as the CMS uses it.</summary>
