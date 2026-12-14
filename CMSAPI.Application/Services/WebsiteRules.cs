@@ -318,6 +318,8 @@ public static class WebsiteRules
         var list = places.ToList();
         var seg = Segments(NormalizePath(path));
         if (seg.Length == 0) return "Home page";
+        // Doctor Dekho's Hindi pages (/hi/...) mirror the English ones; the CMS does not write their text on its own.
+        if (seg[0] == "hi") return "Hindi · " + (seg.Length == 1 ? "Home page" : Label("/" + string.Join('/', seg[1..]), list));
         switch (seg[0])
         {
             case "specialties" when seg.Length == 2: return $"{Cap(Specialty(seg[1]).Many)} (every town)";

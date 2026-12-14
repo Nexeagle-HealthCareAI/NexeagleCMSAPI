@@ -258,4 +258,13 @@ public class WebsiteRulesTests
         public Task<int> AutoSuggestAsync(string site, int max, CancellationToken ct = default) => throw new NotSupportedException();
         public Task WarmAsync(string site, CancellationToken ct = default) => throw new NotSupportedException();
     }
+
+    [Fact]
+    public void Hindi_pages_are_named_as_Hindi_and_get_no_English_suggestion()
+    {
+        var places = new List<WebsiteRules.Place>();
+        Assert.Equal("Hindi · Home page", WebsiteRules.Label("/hi", places));
+        Assert.StartsWith("Hindi · ", WebsiteRules.Label("/hi/specialties/urology/purnea-bihar", places));
+        Assert.Null(WebsiteRules.Suggest("doctordekho", "/hi/specialties/urology/purnea-bihar", places, new List<(string, long)>(), null));
+    }
 }
