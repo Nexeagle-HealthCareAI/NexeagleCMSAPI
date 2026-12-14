@@ -83,6 +83,10 @@ internal static class WaShared
         dto.AssignedUserId = c.AssignedUserId;
         dto.AssignedName = c.AssignedUserId is { } a && names.TryGetValue(a, out var name) ? name : null;
         dto.WindowClosesAt = WaRules.WindowClosesAt(c.LastInboundAt, now);
+        dto.Stage = c.Stage;
+        dto.NeedsPerson = c.NeedsPerson;
+        dto.NeedsPersonReason = c.NeedsPerson ? c.NeedsPersonReason : null;
+        dto.NeedsPersonUrgent = c.NeedsPerson && c.NeedsPersonUrgent;
         return dto;
     }
 
@@ -100,7 +104,8 @@ internal static class WaShared
         Status = m.Status,
         StatusAt = m.StatusAt,
         ErrorText = m.ErrorText,
-        SentBy = m.SentByUserId is { } u && names.TryGetValue(u, out var n) ? n : m.BroadcastId != null ? "Broadcast" : null,
+        SentBy = m.SentByUserId is { } u && names.TryGetValue(u, out var n) ? n : m.BroadcastId != null ? "Broadcast" : m.IsAuto ? "Auto-reply" : null,
+        IsAuto = m.IsAuto,
         Cost = m.Cost,
         CreatedAt = m.CreatedAt,
     };

@@ -8,6 +8,8 @@ namespace CMSAPI.Services;
 /// Sends WhatsApp broadcasts at the speed set in WhatsApp → Settings (messages a second), once a second;
 /// reads templates' approval status from Meta every 10 minutes while some are waiting, and every hour
 /// otherwise. Does nothing until the marketing number is connected.
+/// Also runs the enquiries and auto-replies (IWaAutoService.RunAsync) every few seconds: new incoming messages
+/// get their stage and, when the rules say so, one of the team's set texts; due follow-ups go out.
 /// </summary>
 public class WhatsAppSendWorker : BackgroundService
 {
@@ -62,6 +64,16 @@ public class WhatsAppSendWorker : BackgroundService
                 lastSync = DateTime.UtcNow;   // do not hammer Meta when it is the problem
                 sent = 0;
                 try { await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken); } catch (OperationCanceledException) { return; }
+            }
+            try
+            {
+                using var autoScope = _services.CreateScope();
+                await autoScope.ServiceProvider.GetRequiredService<IWaAutoService>().RunAsync(stoppingToken);
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "WhatsApp auto-replies failed; trying again shortly.");
             }
             // Busy: next batch in a second. Nothing to do: look again in five.
             try { await Task.Delay(TimeSpan.FromSeconds(sent > 0 ? 1 : 5), stoppingToken); } catch (OperationCanceledException) { return; }

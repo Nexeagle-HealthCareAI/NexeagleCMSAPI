@@ -97,3 +97,27 @@ public interface IWaSetupService
     /// <summary>Sends Meta's sample template hello_world to a phone.</summary>
     Task<WorkResult<string>> TestAsync(WaActor actor, WaTestMessageRequest request);
 }
+
+/// <summary>
+/// Enquiries (everyone who writes to the number, with a stage and whether they wait for a person) and the
+/// auto-replies: the switch, the team's texts, the log, and the run the worker calls. Reading needs whatsapp.view;
+/// changing a stage or sending a set answer needs whatsapp.reply; the rules need whatsapp.settings.
+/// </summary>
+public interface IWaAutoService
+{
+    Task<WorkResult<WaAutoRulesDto>> RulesAsync(WaActor actor);
+    Task<WorkResult<WaAutoRulesDto>> SaveRulesAsync(WaActor actor, WaAutoRulesSave request);
+    /// <summary>What the auto-replies did, newest first. contactId: one person only.</summary>
+    Task<WorkResult<List<WaAutoLogDto>>> LogAsync(WaActor actor, Guid? contactId, int take);
+    /// <summary>view: person (waiting for a person, urgent first) / new / talking / converted / closed / all.</summary>
+    Task<WorkResult<WaEnquiriesDto>> EnquiriesAsync(WaActor actor, string? view, string? search);
+    Task<WorkResult<WaChatDto>> SetStageAsync(WaActor actor, Guid contactId, string stage);
+    /// <summary>The chat no longer waits for a person (handled outside WhatsApp, or nothing to answer).</summary>
+    Task<WorkResult<WaChatDto>> HandledAsync(WaActor actor, Guid contactId);
+    /// <summary>Sends one of the team's set texts (welcome, hours, address, booking, followup) inside the 24-hour window.</summary>
+    Task<WorkResult<WaMessageDto>> SendSetAnswerAsync(WaActor actor, Guid contactId, string kind);
+    /// <summary>Counts for the menu badge and the hub: chats waiting for a person, urgent ones.</summary>
+    Task<WaEnquiryCounts> CountsAsync();
+    /// <summary>Looks at new incoming messages and sends due follow-ups. Called by the worker. Returns how many it handled.</summary>
+    Task<int> RunAsync(CancellationToken ct);
+}

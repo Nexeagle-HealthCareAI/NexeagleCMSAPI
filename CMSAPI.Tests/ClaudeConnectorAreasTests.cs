@@ -65,7 +65,7 @@ public class ClaudeConnectorAreasTests
     [Fact]
     public void The_whole_tool_list_builds_for_a_role_with_every_area()
     {
-        var everyone = Person("work.view", "work.edit", "health-wiki.manage", "keywords.view", "keywords.edit", "google.view", "marketing.view", "whatsapp.view");
+        var everyone = Person("work.view", "work.edit", "health-wiki.manage", "keywords.view", "keywords.edit", "google.view", "marketing.view", "whatsapp.view", "whatsapp.reply");
         var areas = new ICmsToolSet[]
         {
             Board(),
@@ -73,6 +73,7 @@ public class ClaudeConnectorAreasTests
             new KeywordTools(new FakeKeywords()),
             new GoogleTools(null!, null!, null!),
             new MarketingTools(null!, null!),
+            new WhatsAppTools(null!),
         };
         var list = new JsonArray();
         foreach (var t in areas.SelectMany(a => a.List(everyone)))
@@ -82,6 +83,7 @@ public class ClaudeConnectorAreasTests
         Assert.Contains("google_overview", names);
         Assert.Contains("google_pages", names);
         Assert.Contains("whatsapp_broadcasts", names);
+        Assert.Contains("whatsapp_enquiries", names);
         Assert.True(names.Count > 30, string.Join(", ", names));
     }
 

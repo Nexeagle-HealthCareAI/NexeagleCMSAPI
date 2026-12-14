@@ -31,10 +31,12 @@ public class WhatsAppController : ControllerBase
     private readonly IWaSetupService _setup;
     private readonly IConfiguration _config;
     private readonly CmsDbContext _db;
+    private readonly IWaAutoService _auto;
 
     public WhatsAppController(IWaInboxService inbox, IWaContactService contacts, IWaTemplateService templates,
-        IWaBroadcastService broadcasts, IWaAccountService account, IWaSetupService setup, IConfiguration config, CmsDbContext db)
+        IWaBroadcastService broadcasts, IWaAccountService account, IWaSetupService setup, IConfiguration config, CmsDbContext db, IWaAutoService auto)
     {
+        _auto = auto;
         _setup = setup;
         _config = config;
         _inbox = inbox;
@@ -120,6 +122,33 @@ public class WhatsAppController : ControllerBase
         Response.Headers.CacheControl = "private, max-age=86400";
         return File(result.Data!.Data, result.Data.Mime);
     }
+
+    // ── Enquiries and auto-replies ──────────────────────────────────────────
+
+    /// <summary>view: person (waiting for a person) / new / talking / converted / closed / all.</summary>
+    [HttpGet("enquiries")]
+    public async Task<IActionResult> Enquiries([FromQuery] string? view, [FromQuery] string? search) => Reply(await _auto.EnquiriesAsync(Actor, view, search));
+
+    [HttpGet("enquiries/counts")]
+    public async Task<IActionResult> EnquiryCounts() => Ok(new { success = true, data = await _auto.CountsAsync() });
+
+    [HttpPut("chats/{contactId:guid}/stage")]
+    public async Task<IActionResult> SetStage(Guid contactId, [FromBody] WaStageRequest request) => Reply(await _auto.SetStageAsync(Actor, contactId, request.Stage));
+
+    [HttpPost("chats/{contactId:guid}/handled")]
+    public async Task<IActionResult> Handled(Guid contactId) => Reply(await _auto.HandledAsync(Actor, contactId));
+
+    [HttpPost("chats/{contactId:guid}/set-answer")]
+    public async Task<IActionResult> SetAnswer(Guid contactId, [FromBody] WaSetAnswerRequest request) => Reply(await _auto.SendSetAnswerAsync(Actor, contactId, request.Kind));
+
+    [HttpGet("auto")]
+    public async Task<IActionResult> AutoRules() => Reply(await _auto.RulesAsync(Actor));
+
+    [HttpPut("auto")]
+    public async Task<IActionResult> SaveAutoRules([FromBody] WaAutoRulesSave request) => Reply(await _auto.SaveRulesAsync(Actor, request));
+
+    [HttpGet("auto/log")]
+    public async Task<IActionResult> AutoLog([FromQuery] Guid? contactId, [FromQuery] int take = 50) => Reply(await _auto.LogAsync(Actor, contactId, take));
 
     [HttpGet("unread")]
     public async Task<IActionResult> Unread() => Ok(new { success = true, data = await _inbox.UnreadAsync() });

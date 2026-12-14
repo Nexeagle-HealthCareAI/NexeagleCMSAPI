@@ -61,6 +61,8 @@ public class CmsDbContext : DbContext
     public DbSet<WaRate> WaRates => Set<WaRate>();
     public DbSet<WaSettings> WaSettings => Set<WaSettings>();
     public DbSet<WaConnection> WaConnections => Set<WaConnection>();
+    public DbSet<WaAutoRulesRow> WaAutoRules => Set<WaAutoRulesRow>();
+    public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<SocialAccount> SocialAccounts => Set<SocialAccount>();
     public DbSet<SocialAccountDaily> SocialAccountDaily => Set<SocialAccountDaily>();
     public DbSet<SocialPost> SocialPosts => Set<SocialPost>();
@@ -661,6 +663,8 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Tags).HasMaxLength(400);
             e.Property(x => x.LastMessagePreview).HasMaxLength(200);
             e.Property(x => x.ChatStatus).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Stage).HasMaxLength(20);
+            e.Property(x => x.NeedsPersonReason).HasMaxLength(200);
         });
         b.Entity<WaMessage>(e =>
         {
@@ -1052,6 +1056,31 @@ public class CmsDbContext : DbContext
             e.Property(x => x.VerifyTokenEnc).HasMaxLength(400);
             e.Property(x => x.AccessTokenHint).HasMaxLength(8);
             e.Property(x => x.WebhookUrl).HasMaxLength(400);
+        });
+        // WhatsApp enquiries and auto-replies (43_CMSDatabase_WhatsApp_Enquiries.sql)
+        b.Entity<WaAutoRulesRow>(e =>
+        {
+            e.ToTable("WaAutoRules");
+            e.HasKey(x => x.RulesId);
+            e.Property(x => x.RulesId).ValueGeneratedNever();
+            e.Property(x => x.WelcomeText).HasMaxLength(1000);
+            e.Property(x => x.HoursText).HasMaxLength(1000);
+            e.Property(x => x.AddressText).HasMaxLength(1000);
+            e.Property(x => x.BookingText).HasMaxLength(1000);
+            e.Property(x => x.HandoverText).HasMaxLength(1000);
+            e.Property(x => x.EmergencyText).HasMaxLength(1000);
+            e.Property(x => x.FollowUpText).HasMaxLength(1000);
+        });
+        b.Entity<WaAutoLog>(e =>
+        {
+            e.ToTable("WaAutoLog");
+            e.HasKey(x => x.LogId);
+            e.Property(x => x.LogId).ValueGeneratedNever();
+            e.Property(x => x.Intent).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Action).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.ReplyText).HasMaxLength(2000);
+            e.Property(x => x.Kinds).HasMaxLength(100);
         });
         b.Entity<WaSettings>(e =>
         {

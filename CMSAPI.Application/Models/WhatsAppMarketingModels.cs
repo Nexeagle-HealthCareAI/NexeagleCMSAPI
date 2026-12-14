@@ -39,6 +39,12 @@ public class WaChatDto
     public string? AssignedName { get; set; }
     /// <summary>When the 24-hour reply window closes; null when it is closed.</summary>
     public DateTime? WindowClosesAt { get; set; }
+    /// <summary>Enquiry stage: New / Talking / Converted / Closed; null for someone who never wrote.</summary>
+    public string? Stage { get; set; }
+    /// <summary>The chat waits for a person (a medical, price or complaint message, an emergency, a question no rule covers).</summary>
+    public bool NeedsPerson { get; set; }
+    public string? NeedsPersonReason { get; set; }
+    public bool NeedsPersonUrgent { get; set; }
 }
 
 public class WaContactDto : WaChatDto
@@ -69,6 +75,8 @@ public class WaMessageDto
     public DateTime? StatusAt { get; set; }
     public string? ErrorText { get; set; }
     public string? SentBy { get; set; }
+    /// <summary>Sent by the auto-replies.</summary>
+    public bool IsAuto { get; set; }
     public decimal Cost { get; set; }
     public DateTime CreatedAt { get; set; }
 }
@@ -92,7 +100,7 @@ public class WaThreadDto
 
 public class WaChatQuery
 {
-    /// <summary>open / closed / mine / unassigned / unread / all</summary>
+    /// <summary>open / closed / mine / unassigned / unread / person (waiting for a person) / all</summary>
     public string? View { get; set; }
     public string? Search { get; set; }
     public int Take { get; set; } = 50;
@@ -488,3 +496,92 @@ public class WaSetupChecks
 
 public class WaConnectWebhookRequest { public string Url { get; set; } = string.Empty; }
 public class WaTestMessageRequest { public string Phone { get; set; } = string.Empty; }
+
+// ── Enquiries and auto-replies (43_CMSDatabase_WhatsApp_Enquiries.sql) ──────
+
+public class WaAutoRulesDto
+{
+    public bool IsOn { get; set; }
+    public DateTime? OnSince { get; set; }
+    public string? WelcomeText { get; set; }
+    public string? HoursText { get; set; }
+    public string? AddressText { get; set; }
+    public string? BookingText { get; set; }
+    public string? HandoverText { get; set; }
+    public string? EmergencyText { get; set; }
+    public string? FollowUpText { get; set; }
+    public int FollowUpAfterHours { get; set; }
+    public int MaxPerDay { get; set; }
+    public string? UpdatedBy { get; set; }
+    public DateTime UpdatedAt { get; set; }
+    /// <summary>Today (India time): automatic replies sent, chats handed to a person, follow-ups sent.</summary>
+    public int RepliedToday { get; set; }
+    public int HandedOverToday { get; set; }
+    public int FollowedUpToday { get; set; }
+    /// <summary>The set texts that are written, so the inbox can offer them as one-tap answers.</summary>
+    public List<string> Ready { get; set; } = new();
+    public bool CanEdit { get; set; }
+}
+
+public class WaAutoRulesSave
+{
+    public bool IsOn { get; set; }
+    public string? WelcomeText { get; set; }
+    public string? HoursText { get; set; }
+    public string? AddressText { get; set; }
+    public string? BookingText { get; set; }
+    public string? HandoverText { get; set; }
+    public string? EmergencyText { get; set; }
+    public string? FollowUpText { get; set; }
+    public int? FollowUpAfterHours { get; set; }
+    public int? MaxPerDay { get; set; }
+}
+
+public class WaAutoLogDto
+{
+    public Guid LogId { get; set; }
+    public Guid ContactId { get; set; }
+    public string Who { get; set; } = string.Empty;
+    public string Intent { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string? Reason { get; set; }
+    public string? ReplyText { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class WaEnquiryDto : WaChatDto
+{
+    public DateTime? StageAt { get; set; }
+    public DateTime? NeedsPersonAt { get; set; }
+    public DateTime? LastInboundAt { get; set; }
+    /// <summary>What they last wrote.</summary>
+    public string? LastInboundText { get; set; }
+}
+
+public class WaEnquiryCounts
+{
+    public int NeedsPerson { get; set; }
+    public int Urgent { get; set; }
+    public int New { get; set; }
+    public int Talking { get; set; }
+    /// <summary>This month (India time).</summary>
+    public int Converted { get; set; }
+}
+
+public class WaEnquiriesDto
+{
+    public WaEnquiryCounts Counts { get; set; } = new();
+    public List<WaEnquiryDto> Items { get; set; } = new();
+    public bool AutoOn { get; set; }
+}
+
+public class WaStageRequest
+{
+    public string Stage { get; set; } = string.Empty;
+}
+
+public class WaSetAnswerRequest
+{
+    /// <summary>welcome / hours / address / booking / followup</summary>
+    public string Kind { get; set; } = string.Empty;
+}

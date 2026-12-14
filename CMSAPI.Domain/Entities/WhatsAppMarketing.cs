@@ -29,6 +29,15 @@ public class WaContact
     public Guid? CreatedByUserId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    // Enquiries (43_CMSDatabase_WhatsApp_Enquiries.sql)
+    /// <summary>New / Talking / Converted / Closed; null for someone who never wrote to us.</summary>
+    public string? Stage { get; set; }
+    public DateTime? StageAt { get; set; }
+    public bool NeedsPerson { get; set; }
+    public string? NeedsPersonReason { get; set; }
+    public bool NeedsPersonUrgent { get; set; }
+    public DateTime? NeedsPersonAt { get; set; }
+    public DateTime? FollowUpSentAt { get; set; }
 }
 
 public class WaMessage
@@ -56,6 +65,10 @@ public class WaMessage
     public decimal Cost { get; set; }
     public string Currency { get; set; } = "INR";
     public DateTime CreatedAt { get; set; }
+    /// <summary>Sent by the auto-replies, not by a person.</summary>
+    public bool IsAuto { get; set; }
+    /// <summary>When the auto-replies looked at this incoming message.</summary>
+    public DateTime? AutoCheckedAt { get; set; }
 }
 
 public class WaNote
@@ -162,4 +175,39 @@ public class WaConnection
     public DateTime? LastWebhookAt { get; set; }
     public Guid? UpdatedByUserId { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>The auto-reply switch and the texts the team writes (one row). Only these texts are sent automatically.</summary>
+public class WaAutoRulesRow
+{
+    public int RulesId { get; set; } = 1;
+    public bool IsOn { get; set; }
+    public DateTime? OnSince { get; set; }
+    public string? WelcomeText { get; set; }
+    public string? HoursText { get; set; }
+    public string? AddressText { get; set; }
+    public string? BookingText { get; set; }
+    public string? HandoverText { get; set; }
+    public string? EmergencyText { get; set; }
+    public string? FollowUpText { get; set; }
+    public int FollowUpAfterHours { get; set; } = 4;
+    public int MaxPerDay { get; set; } = 3;
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>Everything the auto-replies did, or chose not to do, and why.</summary>
+public class WaAutoLog
+{
+    public Guid LogId { get; set; }
+    public Guid ContactId { get; set; }
+    public Guid? InboundMessageId { get; set; }
+    public string Intent { get; set; } = "other";
+    public string Action { get; set; } = "Skipped";
+    public string? Reason { get; set; }
+    public Guid? ReplyMessageId { get; set; }
+    public string? ReplyText { get; set; }
+    /// <summary>Which set texts were sent, comma separated (welcome, hours, address, booking, handover, emergency, followup).</summary>
+    public string? Kinds { get; set; }
+    public DateTime CreatedAt { get; set; }
 }
