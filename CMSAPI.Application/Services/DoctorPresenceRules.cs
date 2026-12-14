@@ -12,7 +12,7 @@ public static class DoctorPresenceRules
     public static readonly string[] ListingStatuses = { "Unknown", "Asked", "Linked", "NoListing", "Declined" };
 
     public sealed record FeedDoctor(string Slug, string Name, string Kind, string? Specialty, string? City, List<string> Gaps,
-        string? Clinic = null, string? Address = null, string? Pincode = null, string? Phone = null);
+        string? Clinic = null, string? Address = null, string? Pincode = null, string? Phone = null, string DoctorKey = "");
 
     /// <summary>The site's feed; anything malformed is skipped.</summary>
     public static List<FeedDoctor> ReadFeed(string json)
@@ -27,11 +27,15 @@ public static class DoctorPresenceRules
                 string? S(string n) => d.TryGetProperty(n, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
                 var slug = S("slug");
                 var name = S("name");
-                if (slug == null || name == null || !ValidSlug(slug) || Key(slug) == null) continue;
+                // Doctor Dekho now serves partner doctors at a clean address with no id in it, so the feed names the id;
+                // an older feed without it still works for addresses that end in "--id".
+                var id = S("id");
+                var key = id != null && id.Length <= 80 && Regex.IsMatch(id, "^[A-Za-z0-9-]+$") ? id.ToLowerInvariant() : slug == null ? null : Key(slug);
+                if (slug == null || name == null || !ValidSlug(slug) || key == null) continue;
                 var gaps = d.TryGetProperty("gaps", out var g) && g.ValueKind == JsonValueKind.Array
                     ? g.EnumerateArray().Select(x => x.GetString() ?? string.Empty).Where(x => GapLabels.ContainsKey(x)).ToList() : new List<string>();
                 list.Add(new FeedDoctor(slug, Trim(name, 200)!, S("kind") == "unclaimed" ? "unclaimed" : "partner", Trim(S("specialty"), 120), Trim(S("city"), 120), gaps,
-                    Trim(S("clinic"), 200), Trim(S("address"), 400), Trim(S("pincode"), 10), Trim(S("phone"), 30)));
+                    Trim(S("clinic"), 200), Trim(S("address"), 400), Trim(S("pincode"), 10), Trim(S("phone"), 30), key));
             }
         }
         catch (JsonException) { }
@@ -47,7 +51,14 @@ public static class DoctorPresenceRules
     {
         var i = slug.LastIndexOf("--", StringComparison.Ordinal);
         var key = i < 0 ? null : slug[(i + 2)..];
-        return string.IsNullOrEmpty(key) || key.Length > 80 ? null : key;
+        return string.IsNullOrEmpty(key) || key.Length > 80 ? null : key.ToLowerInvariant();
+    }
+
+    /// <summary>The doctor behind a page address: its "--id" if it has one, else the doctor served at that clean address.</summary>
+    public static string? KeyOfPage(string pageOrPath, IReadOnlyDictionary<string, string> keyBySlug)
+    {
+        var last = pageOrPath.Split('?')[0].Split('#')[0].TrimEnd('/').Split('/').Last().ToLowerInvariant();
+        return Key(last) ?? keyBySlug.GetValueOrDefault(last);
     }
 
     public static readonly IReadOnlyDictionary<string, string> GapLabels = new Dictionary<string, string>
