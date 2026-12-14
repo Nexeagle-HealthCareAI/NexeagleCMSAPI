@@ -249,6 +249,7 @@ public class WebsiteRulesTests
         public Task<WorkResult<PageTextDto>> DiscardDraftAsync(WebsiteActor actor, PageTextRef page, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<PublicPlaceDto>> PublicPlacesAsync(string site, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<PublicPageTextDto>> PublicPageTextsAsync(string site, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task<string?> PublicReviewLinkAsync(string site, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<CoverageDto> CoverageAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<List<FixItemDto>> FixListAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();
         public Task<WebsiteTodayDto> TodayAsync(string? site, CancellationToken ct = default) => throw new NotSupportedException();

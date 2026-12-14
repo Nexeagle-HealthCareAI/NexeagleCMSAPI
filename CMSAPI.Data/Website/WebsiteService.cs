@@ -238,6 +238,17 @@ public class WebsiteService : IWebsiteService
         return WorkResult<PageTextDto>.Success(ToDto(row), "Draft discarded.");
     }
 
+    public async Task<string?> PublicReviewLinkAsync(string site, CancellationToken ct = default)
+    {
+        var s = WebsiteRules.SiteOrDefault(site);
+        return await _cache.GetOrCreateAsync(PublicKey(s) + ":review", async e =>
+        {
+            e.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10);
+            var url = await _db.BrandProfiles.AsNoTracking().Where(p => p.Brand == s).Select(p => p.ReviewUrl).FirstOrDefaultAsync(ct);
+            return BrandRules.CleanReviewUrl(url);
+        });
+    }
+
     public async Task<List<PublicPageTextDto>> PublicPageTextsAsync(string site, CancellationToken ct = default)
     {
         var s = WebsiteRules.SiteOrDefault(site);

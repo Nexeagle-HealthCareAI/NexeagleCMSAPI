@@ -245,6 +245,21 @@ public class GoogleReviewsService : IGoogleReviewsService
 
     // ── The background run ───────────────────────────────────────────────────
 
+    /// <summary>Once per brand: Google's "write a review" link for the brand's Business Profile, kept in Business profile for Doctor Dekho's
+    /// after-visit ask. A link a person already set is left as it is.</summary>
+    private async Task KeepReviewUrlAsync(string brand, GoogleAccount account, GoogleClient c, List<BrandProfile> profiles, CancellationToken ct)
+    {
+        if (profiles.FirstOrDefault(p => p.Brand == brand) is not { } seen || !string.IsNullOrWhiteSpace(seen.ReviewUrl)) return;
+        string? url;
+        try { url = BrandRules.CleanReviewUrl((await _google.BusinessLocationAsync(c, account.BusinessLocationName!, ct)).NewReviewUri); }
+        catch (GoogleApiException) { return; }
+        if (url == null) return;
+        var row = await _db.BrandProfiles.FirstOrDefaultAsync(p => p.Brand == brand, ct);
+        if (row == null || !string.IsNullOrWhiteSpace(row.ReviewUrl)) return;
+        row.ReviewUrl = url;
+        seen.ReviewUrl = url;
+    }
+
     public async Task<int> SyncAsync(CancellationToken ct)
     {
         var s = await SettingsRowAsync();
@@ -261,6 +276,8 @@ public class GoogleReviewsService : IGoogleReviewsService
             List<GbpReview> reviews;
             try { reviews = await _google.ReviewsAsync(c, account.BusinessAccountName!, account.BusinessLocationName!, 100, ct); }
             catch (GoogleApiException) { continue; }   // shown on the Google setup checks; tried again next run
+
+            await KeepReviewUrlAsync(brand, account, c, profiles, ct);
 
             var names = reviews.Select(x => x.Name).ToList();
             var known = await _db.GoogleReviews.Where(r => names.Contains(r.ReviewName)).ToDictionaryAsync(r => r.ReviewName, ct);

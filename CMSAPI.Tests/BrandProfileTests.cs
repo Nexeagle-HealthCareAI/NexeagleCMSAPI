@@ -23,6 +23,7 @@ public class BrandProfileTests
         Phone = "+91 90000 00000", Email = "hello@example.com", Website = "https://example.com", AddressLine = "Example Road", Area = "Line Bazar",
         City = "Purnia", State = "Bihar", Pincode = "854301", Landmark = "Near the example chowk", MapsUrl = "https://maps.example.com/x",
         Hours = WeekdaysAndSaturday(), BookingUrl = "https://example.com/book",
+        ReviewUrl = "https://search.google.com/local/writereview?placeid=ChIJexample",
     };
 
     [Fact]
@@ -51,7 +52,20 @@ public class BrandProfileTests
         var missing = BrandRules.Missing(empty).Select(m => m.Field).ToList();
         Assert.Contains("about", missing);
         Assert.Contains("hours", missing);
+        Assert.Contains("review", missing);
         Assert.Empty(BrandRules.Missing(Facts()));
+    }
+
+    [Fact]
+    public void Only_a_Google_link_is_kept_as_the_review_link()
+    {
+        Assert.Equal("https://search.google.com/local/writereview?placeid=ChIJexample", BrandRules.CleanReviewUrl(" https://search.google.com/local/writereview?placeid=ChIJexample "));
+        Assert.Equal("https://g.page/r/example/review", BrandRules.CleanReviewUrl("https://g.page/r/example/review"));
+        Assert.Null(BrandRules.CleanReviewUrl("http://search.google.com/local/writereview?placeid=x"));
+        Assert.Null(BrandRules.CleanReviewUrl("https://google.com.example.net/review"));
+        Assert.Null(BrandRules.CleanReviewUrl("https://example.com/review"));
+        var f = Facts(); f.ReviewUrl = "https://example.com/review";
+        Assert.Contains("Google link", BrandRules.Check(f));
     }
 
     [Fact]

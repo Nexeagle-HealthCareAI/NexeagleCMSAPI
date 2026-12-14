@@ -44,7 +44,7 @@ public class BrandProfileService : IBrandProfileService
     {
         Name = p.Name, About = p.About, Description = p.Description, Category = p.Category, Phone = p.Phone, Email = p.Email, Website = p.Website,
         AddressLine = p.AddressLine, Area = p.Area, City = p.City, State = p.State, Pincode = p.Pincode, Landmark = p.Landmark, MapsUrl = p.MapsUrl,
-        Hours = BrandRules.ReadHours(p.HoursJson), BookingUrl = p.BookingUrl,
+        Hours = BrandRules.ReadHours(p.HoursJson), BookingUrl = p.BookingUrl, ReviewUrl = p.ReviewUrl,
     };
 
     private static BrandProfileDto Dto(BrandProfile p, IReadOnlyDictionary<Guid, string> names)
@@ -54,7 +54,7 @@ public class BrandProfileService : IBrandProfileService
         {
             Brand = p.Brand, Name = f.Name, About = f.About, Description = f.Description, Category = f.Category, Phone = f.Phone, Email = f.Email,
             Website = f.Website, AddressLine = f.AddressLine, Area = f.Area, City = f.City, State = f.State, Pincode = f.Pincode, Landmark = f.Landmark,
-            MapsUrl = f.MapsUrl, Hours = f.Hours, BookingUrl = f.BookingUrl,
+            MapsUrl = f.MapsUrl, Hours = f.Hours, BookingUrl = f.BookingUrl, ReviewUrl = f.ReviewUrl,
             UpdatedBy = p.UpdatedByUserId is { } u && names.TryGetValue(u, out var n) ? n : null, UpdatedAt = p.UpdatedAt,
             Checks = BrandRules.Missing(f), Texts = BrandRules.Texts(f),
         };
@@ -114,6 +114,7 @@ public class BrandProfileService : IBrandProfileService
         row.MapsUrl = C(request.MapsUrl);
         row.HoursJson = BrandRules.WriteHours(request.Hours);
         row.BookingUrl = C(request.BookingUrl);
+        row.ReviewUrl = C(request.ReviewUrl);
         row.UpdatedByUserId = actor.UserId;
         row.UpdatedAt = _now();
         await _db.SaveChangesAsync();
@@ -296,6 +297,7 @@ public class BrandProfileService : IBrandProfileService
         if (a.BusinessLocationName == null) throw new InvalidOperationException("Choose the Business Profile location first.");
         var now = await _google.BusinessLocationAsync(c, a.BusinessLocationName);
         preview.OpenUrl = now.MapsUri;
+        await KeepReviewUrlAsync(a, now);
         preview.Changes = BrandRules.GoogleChanges(facts, now);
         preview.ByHand = BrandRules.GoogleByHand(facts, now);
         preview.ByHandNote = preview.ByHand.Count == 0 ? null
@@ -305,6 +307,19 @@ public class BrandProfileService : IBrandProfileService
         if (patch == null) return;
         var after = await _google.UpdateBusinessLocationAsync(c, a.BusinessLocationName, patch.Value.Patch, patch.Value.Mask);
         preview.Changes = BrandRules.GoogleChanges(facts, after);
+    }
+
+    /// <summary>Google's review link for the brand this account shows, kept when the profile has none yet.</summary>
+    private async Task KeepReviewUrlAsync(GoogleAccount a, GbpLocation location)
+    {
+        var url = BrandRules.CleanReviewUrl(location.NewReviewUri);
+        if (url == null) return;
+        var link = await _db.BrandChannels.AsNoTracking().FirstOrDefaultAsync(l => l.Channel == "google" && l.ChannelRef == a.AccountId.ToString());
+        var brand = link?.Brand ?? a.Site;
+        var row = await _db.BrandProfiles.FirstOrDefaultAsync(p => p.Brand == brand);
+        if (row == null || !string.IsNullOrWhiteSpace(row.ReviewUrl)) return;
+        row.ReviewUrl = url;
+        await _db.SaveChangesAsync();
     }
 
     private async Task<SocialCreds> SocialAsync(Guid id)

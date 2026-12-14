@@ -108,6 +108,8 @@ public class GbpLocation
     public string? Category { get; set; }
     public List<CMSAPI.Application.Models.DayHours> Hours { get; set; } = new();
     public string? MapsUri { get; set; }
+    /// <summary>metadata.newReviewUri: the link that opens Google's review box for this place.</summary>
+    public string? NewReviewUri { get; set; }
 }
 
 /// <summary>What signs a call in: the account's OAuth client and the refresh token from its sign-in.</summary>

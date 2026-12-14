@@ -10,6 +10,7 @@ namespace CMSAPI.Controllers;
 //   GET website/public/{site}/places
 //   GET website/public/{site}/page-texts
 //   POST website/public/doctordekho/badge-seen   the site's badge was shown on another site (only for doctors already listed)
+//   GET website/public/{site}/review-link         the brand's Google "write a review" link (Business profile), or null
 [AllowAnonymous]
 [ApiController]
 [ApiVersion("1.0")]
@@ -33,6 +34,11 @@ public class WebsitePublicController : ControllerBase
     [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any)]
     public async Task<IActionResult> Places(string site, CancellationToken ct) =>
         Ok(new { success = true, data = await _website.PublicPlacesAsync(site, ct) });
+
+    [HttpGet("{site}/review-link")]
+    [ResponseCache(Duration = 600, Location = ResponseCacheLocation.Any)]
+    public async Task<IActionResult> ReviewLink(string site, CancellationToken ct) =>
+        Ok(new { success = true, data = new { url = await _website.PublicReviewLinkAsync(site, ct) } });
 
     [HttpGet("{site}/page-texts")]
     [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any)]

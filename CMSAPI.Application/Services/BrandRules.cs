@@ -133,6 +133,8 @@ public static class BrandRules
             if (!string.IsNullOrWhiteSpace(url) && !(url.Trim().StartsWith("https://", StringComparison.OrdinalIgnoreCase) || url.Trim().StartsWith("http://", StringComparison.OrdinalIgnoreCase)))
                 return $"{what} must start with https://.";
         if (Len(p.Website) > 256) return "The website can be at most 256 characters.";
+        if (!string.IsNullOrWhiteSpace(p.ReviewUrl) && CleanReviewUrl(p.ReviewUrl) == null)
+            return "The Google review link must be a Google link, such as https://search.google.com/local/writereview?placeid=… or https://g.page/r/…/review.";
         if (!string.IsNullOrWhiteSpace(p.Pincode) && !Pin.IsMatch(p.Pincode.Trim())) return "The PIN code has six digits.";
         if (Len(p.AddressLine) > 200 || Len(p.Landmark) > 150) return "The address is too long.";
         return CheckHours(p.Hours ?? new());
@@ -159,7 +161,19 @@ public static class BrandRules
         if ((p.Hours ?? new()).Count == 0)
             list.Add(new ProfileCheckDto { Field = "hours", Label = "Opening hours", Why = "Google and Facebook show them, and the timings auto-reply uses them." });
         Need(p.BookingUrl, "booking", "Booking link", "The booking auto-reply sends it; WhatsApp shows it as a second website.");
+        Need(p.ReviewUrl, "review", "Google review link", "Doctor Dekho asks patients after a visit to review it on Google with this link. It fills itself once the Business Profile is linked in Google → Setup.");
         return list;
+    }
+
+    /// <summary>A Google review link as kept: https on a Google host (search.google.com, g.page, google.com/maps, maps.app.goo.gl), at most
+    /// 500 characters; anything else is null.</summary>
+    public static string? CleanReviewUrl(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value) || value.Trim().Length > 500) return null;
+        if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) return null;
+        var host = u.Host.ToLowerInvariant();
+        var ok = host is "g.page" or "maps.app.goo.gl" or "goo.gl" or "google.com" or "google.co.in" or "www.google.co.in" || host.EndsWith(".google.com");
+        return ok ? u.ToString() : null;
     }
 
     // ── Texts made from the facts ───────────────────────────────────────────

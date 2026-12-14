@@ -20,6 +20,8 @@ public class BrandProfile
     public string? MapsUrl { get; set; }
     public string? HoursJson { get; set; }
     public string? BookingUrl { get; set; }
+    /// <summary>Google's "write a review" link for the brand's Business Profile (metadata.newReviewUri, or pasted by a person).</summary>
+    public string? ReviewUrl { get; set; }
     public Guid? UpdatedByUserId { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

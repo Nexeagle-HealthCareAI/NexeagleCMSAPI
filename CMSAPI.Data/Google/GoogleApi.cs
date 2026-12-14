@@ -443,6 +443,7 @@ public class GoogleApi : IGoogleApi
             Category = category,
             Hours = l.TryGetProperty("regularHours", out var rh) ? CMSAPI.Application.Services.BrandRules.FromGoogleHours(rh) : new(),
             MapsUri = Inner("metadata", "mapsUri"),
+            NewReviewUri = Inner("metadata", "newReviewUri"),
         };
     }
 

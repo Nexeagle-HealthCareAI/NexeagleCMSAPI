@@ -36,6 +36,8 @@ public class BrandProfileSave
     public string? MapsUrl { get; set; }
     public List<DayHours> Hours { get; set; } = new();
     public string? BookingUrl { get; set; }
+    /// <summary>Google's "write a review" link; Doctor Dekho asks every patient after a visit to use it.</summary>
+    public string? ReviewUrl { get; set; }
 }
 
 public class BrandProfileDto : BrandProfileSave

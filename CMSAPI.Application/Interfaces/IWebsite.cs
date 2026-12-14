@@ -19,6 +19,8 @@ public interface IWebsiteService
 
     Task<List<PublicPlaceDto>> PublicPlacesAsync(string site, CancellationToken ct = default);
     Task<List<PublicPageTextDto>> PublicPageTextsAsync(string site, CancellationToken ct = default);
+    /// <summary>The brand's Google "write a review" link from Business profile, or null (public; cached).</summary>
+    Task<string?> PublicReviewLinkAsync(string site, CancellationToken ct = default);
 
     Task<CoverageDto> CoverageAsync(string? site, CancellationToken ct = default);
     Task<List<FixItemDto>> FixListAsync(string? site, CancellationToken ct = default);
