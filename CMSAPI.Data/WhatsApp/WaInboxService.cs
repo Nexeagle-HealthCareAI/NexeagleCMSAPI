@@ -39,6 +39,7 @@ public class WaInboxService : IWaInboxService
             case "mine": q = q.Where(c => c.AssignedUserId == actor.UserId && c.ChatStatus == "Open"); break;
             case "unassigned": q = q.Where(c => c.AssignedUserId == null && c.ChatStatus == "Open"); break;
             case "unread": q = q.Where(c => c.UnreadCount > 0); break;
+            case "person": q = q.Where(c => c.NeedsPerson); break;
         }
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
@@ -211,11 +212,20 @@ public class WaInboxService : IWaInboxService
         return await ResultAsync(row);
     }
 
-    /// <summary>Whoever answers an unassigned chat takes it.</summary>
+    /// <summary>
+    /// Whoever answers an unassigned chat takes it. A person answering also means the chat no longer waits for a
+    /// person, and a new enquiry is now being talked to.
+    /// </summary>
     private async Task AutoAssignAsync(WaActor actor, WaContact contact)
     {
-        if (contact.AssignedUserId != null || actor.UserId == null) return;
-        contact.AssignedUserId = actor.UserId;
+        if (contact.AssignedUserId == null && actor.UserId != null) contact.AssignedUserId = actor.UserId;
+        contact.NeedsPerson = false;
+        contact.NeedsPersonUrgent = false;
+        if (contact.Stage == "New")
+        {
+            contact.Stage = "Talking";
+            contact.StageAt = _now();
+        }
         await _db.SaveChangesAsync();
     }
 

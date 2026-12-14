@@ -10,6 +10,10 @@ public class GoogleActor
     public string Name { get; set; } = string.Empty;
     public bool CanAds { get; set; }
     public bool CanConnect { get; set; }
+    /// <summary>google.reviews: reply to reviews and switch review auto-replies.</summary>
+    public bool CanReviews { get; set; }
+    /// <summary>Claude through the connector: drafts only.</summary>
+    public bool ViaClaude { get; set; }
 }
 
 // ── accounts and setup ───────────────────────────────────────────────────────

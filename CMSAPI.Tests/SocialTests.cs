@@ -82,6 +82,8 @@ public class SocialTests
         public Task<string> PublishInstagramAsync(SocialCreds c, string containerId, CancellationToken ct = default) { Calls.Add("ig-publish:" + containerId); return Task.FromResult(Id("ig")); }
         public Task<(int Used, int Total)> InstagramPublishingLimitAsync(SocialCreds c, CancellationToken ct = default) => Task.FromResult((1, 50));
         public Task<string?> PermalinkAsync(SocialCreds c, string channel, string metaId, CancellationToken ct = default) => Task.FromResult<string?>("https://example.com/" + metaId);
+        public Task<MetaPageProfile> PageProfileAsync(SocialCreds c, CancellationToken ct = default) => Task.FromResult(new MetaPageProfile());
+        public Task UpdatePageAsync(SocialCreds c, Dictionary<string, string> fields, CancellationToken ct = default) => Task.CompletedTask;
     }
 
     private sealed class MemoryStore : IDocFileStore

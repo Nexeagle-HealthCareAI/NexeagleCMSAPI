@@ -85,9 +85,14 @@ public static class ClaudeConnectRules
         if (permissions.Contains("work.view")) areas.Add("Daily Work Board");
         if (permissions.Contains("health-wiki.manage")) areas.Add("Health Wiki (drafts, SEO check, sending for review)");
         if (permissions.Contains("keywords.view")) areas.Add(permissions.Contains("keywords.edit") ? "Keywords and SEO (with the content plan)" : "Keywords and SEO (read only)");
-        if (permissions.Contains("google.view")) areas.Add("Google Search, Analytics and leads (read only)");
+        if (permissions.Contains("google.view")) areas.Add(permissions.Contains("google.reviews") ? "Google Search, Analytics, leads, indexing and reviews (reply drafts)" : "Google Search, Analytics, leads, indexing and reviews (read only)");
         if (permissions.Contains("marketing.view")) areas.Add("Sales leads (read only)");
-        if (permissions.Contains("whatsapp.view")) areas.Add("WhatsApp broadcasts (read only)");
+        if (permissions.Contains("whatsapp.view"))
+            areas.Add(permissions.Contains("whatsapp.reply") ? "WhatsApp enquiries (stages, set answers) and broadcasts" : "WhatsApp enquiries and broadcasts (read only)");
+        if (permissions.Contains("social.view"))
+            areas.Add(permissions.Contains("social.reply") ? "Facebook & Instagram enquiries (stages, set answers)" : "Facebook & Instagram enquiries (read only)");
+        if (permissions.Contains("website.view")) areas.Add(permissions.Contains("website.edit") ? "Manage Website (coverage, fix list, page text drafts, ranks per town, site health, AI search checks, Hindi condition names)" : "Manage Website (read only: coverage, ranks per town, site health, AI search)");
+        if (permissions.Contains("brand.view")) areas.Add(permissions.Contains("brand.write") ? "Brand Studio (question bank, answer and post drafts)" : "Brand Studio (read only)");
         return areas;
     }
 
@@ -123,11 +128,45 @@ public static class ClaudeConnectRules
             can.Add(permissions.Contains("keywords.edit")
                 ? "See keywords, search demand and topics for Doctor Dekho and the NexEagle website, and add to the content plan"
                 : "See keywords, search demand, topics and the content plan for Doctor Dekho and the NexEagle website");
-        if (permissions.Contains("google.view")) can.Add("See Google Search and Analytics figures and Google leads");
+        if (permissions.Contains("google.view"))
+        {
+            can.Add("See Google Search and Analytics figures, Google leads, which pages Google has not indexed and why, and Business Profile reviews");
+            if (permissions.Contains("google.reviews")) can.Add("Draft replies to Google reviews for a person to check and post");
+            if (permissions.Contains("google.ads")) can.Add("Suggest Google Ads changes: search terms to block, searches no ad covers, budget and cost hints");
+            never.Add("Post a reply to a Google review: a person posts it (only the team's praise replies go out on their own, when that switch is on)");
+        }
         if (permissions.Contains("marketing.view")) can.Add("See sales leads and their follow-ups");
-        if (permissions.Contains("whatsapp.view")) can.Add("See WhatsApp broadcasts and how they did");
+        if (permissions.Contains("whatsapp.view"))
+        {
+            can.Add("See WhatsApp enquiries, which chats wait for a person, what the auto-replies did, and broadcasts");
+            if (permissions.Contains("whatsapp.reply"))
+                can.Add("Move an enquiry to its stage, mark a chat handled, and send one of the team's set texts (welcome, timings, address, booking, follow-up) inside WhatsApp's 24-hour window");
+        }
+        if (permissions.Contains("social.view"))
+        {
+            can.Add("See Facebook & Instagram enquiries: messages, comments and form leads waiting for a person, and what the auto-replies did");
+            if (permissions.Contains("social.reply"))
+                can.Add("Move a message thread to its stage, mark a thread or comment handled, and send one of the team's set texts in a Messenger or Instagram thread inside Meta's 24-hour window");
+            never.Add("Post or reply publicly on Facebook or Instagram");
+        }
+        if (permissions.Contains("website.view"))
+        {
+            can.Add(permissions.Contains("website.edit")
+                ? "See how Doctor Dekho and the NexEagle website cover each town, check pages, and draft page text"
+                : "See how Doctor Dekho and the NexEagle website cover each town, and check pages");
+            never.Add("Put page text live or change the places a site serves: a person applies it in Manage Website");
+        }
+        if (permissions.Contains("brand.view"))
+        {
+            can.Add(permissions.Contains("brand.write")
+                ? "See the Brand Studio question bank and briefs, add questions, and write answers and channel posts as drafts or send an answer for review"
+                : "See the Brand Studio question bank, briefs, answers and what was posted");
+            never.Add("Approve a Brand Studio answer or post anything: a doctor, an editor or a manager approves, and a person posts");
+        }
 
-        never.Add("Send WhatsApp messages, broadcasts or emails, or reply to anyone");
+        never.Add(permissions.Contains("whatsapp.reply")
+            ? "Send WhatsApp messages of its own writing, broadcasts or emails, or answer medical, price or complaint questions: only the team's set texts"
+            : "Send WhatsApp messages, broadcasts or emails, or reply to anyone");
         never.Add("Spend money or change ads");
         never.Add("Delete anything, or change users, roles or settings");
         return (can, never);

@@ -41,6 +41,7 @@ public class SocialSetupService : ISocialSetupService
         ("Ad numbers", new[] { "ads_read" }),
         ("Messenger", new[] { "pages_messaging" }),
         ("Instagram messages", new[] { "instagram_manage_messages" }),
+        ("Page details from the business profile", new[] { "pages_manage_metadata" }),
     };
 
     public static SocialAccountDto Account(SocialAccount a, bool hasToken) => Fill(new SocialAccountDto(), a, hasToken);

@@ -40,7 +40,8 @@ public class SocialInboxService : ISocialInboxService
         Status = c.ChatStatus, AssignedUserId = c.AssignedUserId, AssignedName = c.AssignedUserId is { } u ? names.GetValueOrDefault(u) : null,
         WindowClosesAt = c.LastInboundAt is { } t && now - t < Window ? t + Window : null,
         HumanAgentUntil = c.LastInboundAt is { } h && now - h < HumanAgent ? h + HumanAgent : null,
-        LeadId = c.LeadId,
+        LeadId = c.LeadId, Stage = c.Stage, NeedsPerson = c.NeedsPerson, NeedsPersonReason = c.NeedsPerson ? c.NeedsPersonReason : null,
+        NeedsPersonUrgent = c.NeedsPerson && c.NeedsPersonUrgent,
     };
 
     internal static SocialConversationDto Conversation(SocialComment c, IReadOnlyDictionary<Guid, string> names, Guid? leadId) => new()
@@ -48,6 +49,8 @@ public class SocialInboxService : ISocialInboxService
         Kind = "comment", Id = c.CommentId, Channel = c.Channel, Name = c.AuthorName ?? "Someone", Handle = c.Channel == "instagram" && c.AuthorName != null ? "@" + c.AuthorName : null,
         Preview = SocialShared.Preview(c.Text), LastAt = c.CreatedAt, Unread = c.Status == "Open" ? 1 : 0, Status = c.Status == "Open" ? "Open" : "Closed",
         AssignedUserId = c.AssignedUserId, AssignedName = c.AssignedUserId is { } u ? names.GetValueOrDefault(u) : null, LeadId = leadId,
+        NeedsPerson = c.NeedsPerson && c.Status == "Open", NeedsPersonReason = c.NeedsPerson ? c.NeedsPersonReason : null,
+        NeedsPersonUrgent = c.NeedsPerson && c.NeedsPersonUrgent && c.Status == "Open",
     };
 
     internal static async Task<Dictionary<Guid, Guid>> CommentLeadsAsync(CmsDbContext db, IEnumerable<Guid> commentIds)
@@ -81,7 +84,8 @@ public class SocialInboxService : ISocialInboxService
     {
         MessageId = m.MessageId, Direction = m.Direction, Text = m.Text, Status = m.Status, Error = m.Error, HumanAgent = m.HumanAgent, CreatedAt = m.CreatedAt,
         Attachments = SocialShared.Read<List<SocialAttachment>>(m.AttachmentsJson) ?? new(),
-        SentBy = m.SentByUserId is { } u ? names.GetValueOrDefault(u) : null,
+        SentBy = m.SentByUserId is { } u ? names.GetValueOrDefault(u) : m.IsAuto ? "Auto-reply" : null,
+        IsAuto = m.IsAuto,
     };
 
     // ── list and thread ──────────────────────────────────────────────────────
@@ -103,6 +107,7 @@ public class SocialInboxService : ISocialInboxService
                 "mine" => dms.Where(c => c.ChatStatus == "Open" && c.AssignedUserId == actor.UserId),
                 "unassigned" => dms.Where(c => c.ChatStatus == "Open" && c.AssignedUserId == null),
                 "unread" => dms.Where(c => c.UnreadCount > 0),
+                "person" => dms.Where(c => c.NeedsPerson),
                 "all" => dms,
                 _ => dms.Where(c => c.ChatStatus == "Open"),
             };
@@ -118,6 +123,7 @@ public class SocialInboxService : ISocialInboxService
             comments = view switch
             {
                 "closed" => comments.Where(c => c.Status == "Done"),
+                "person" => comments.Where(c => c.Status == "Open" && c.NeedsPerson),
                 "mine" => comments.Where(c => c.Status == "Open" && c.AssignedUserId == actor.UserId),
                 "unassigned" or "unread" or "open" or null => comments.Where(c => c.Status == "Open" && (view != "unassigned" || c.AssignedUserId == null)),
                 _ => comments,
@@ -205,6 +211,9 @@ public class SocialInboxService : ISocialInboxService
         c.LastMessageAt = now;
         c.LastMessagePreview = SocialShared.Preview(text ?? fileName ?? "File", 200);
         c.AssignedUserId ??= actor.UserId;
+        // A person answering: the thread no longer waits for a person, and a new enquiry is being talked to.
+        c.NeedsPerson = c.NeedsPersonUrgent = false;
+        if (c.Stage is null or "New") { c.Stage = "Talking"; c.StageAt = now; }
         await _db.SaveChangesAsync();
         var names = await WaShared.NamesAsync(_db, new Guid?[] { actor.UserId });
         return WorkResult<SocialMessageDto>.Success(Message(m, names));
@@ -313,6 +322,7 @@ public class SocialInboxService : ISocialInboxService
         catch (MetaSocialException ex) { return WorkResult<SocialCommentDto>.Fail(502, ex.Message); }
 
         c.Status = "Done";
+        c.NeedsPerson = c.NeedsPersonUrgent = false;
         c.RepliedByUserId = actor.UserId;
         c.AssignedUserId ??= actor.UserId;
         await _db.SaveChangesAsync();

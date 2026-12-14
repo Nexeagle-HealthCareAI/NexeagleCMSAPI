@@ -61,6 +61,26 @@ public class CmsDbContext : DbContext
     public DbSet<WaRate> WaRates => Set<WaRate>();
     public DbSet<WaSettings> WaSettings => Set<WaSettings>();
     public DbSet<WaConnection> WaConnections => Set<WaConnection>();
+    public DbSet<WaAutoRulesRow> WaAutoRules => Set<WaAutoRulesRow>();
+    public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
+    public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
+    public DbSet<SeoPage> SeoPages => Set<SeoPage>();
+    public DbSet<SeoSite> SeoSites => Set<SeoSite>();
+    public DbSet<SeoUptimeCheck> SeoUptime => Set<SeoUptimeCheck>();
+    public DbSet<SeoVital> SeoVitals => Set<SeoVital>();
+    public DbSet<SeoReport> SeoReports => Set<SeoReport>();
+    public DbSet<SeoAiCheck> SeoAiChecks => Set<SeoAiCheck>();
+    public DbSet<SiteConditionName> SiteConditionNames => Set<SiteConditionName>();
+    public DbSet<BrandQuestion> BrandQuestions => Set<BrandQuestion>();
+    public DbSet<GoogleReview> GoogleReviews => Set<GoogleReview>();
+    public DbSet<DoctorPresence> DoctorPresence => Set<DoctorPresence>();
+    public DbSet<DoctorListing> DoctorListings => Set<DoctorListing>();
+    public DbSet<GoogleReviewSettings> GoogleReviewSettings => Set<GoogleReviewSettings>();
+    public DbSet<GoogleIndexCheck> GoogleIndexChecks => Set<GoogleIndexCheck>();
+    public DbSet<GoogleSitemapRow> GoogleSitemaps => Set<GoogleSitemapRow>();
+    public DbSet<BrandAnswer> BrandAnswers => Set<BrandAnswer>();
+    public DbSet<BrandPiece> BrandPieces => Set<BrandPiece>();
+    public DbSet<BrandChannel> BrandChannels => Set<BrandChannel>();
     public DbSet<SocialAccount> SocialAccounts => Set<SocialAccount>();
     public DbSet<SocialAccountDaily> SocialAccountDaily => Set<SocialAccountDaily>();
     public DbSet<SocialPost> SocialPosts => Set<SocialPost>();
@@ -70,6 +90,7 @@ public class CmsDbContext : DbContext
     public DbSet<SocialComment> SocialComments => Set<SocialComment>();
     public DbSet<SocialContact> SocialContacts => Set<SocialContact>();
     public DbSet<SocialMessage> SocialMessages => Set<SocialMessage>();
+    public DbSet<SocialAutoLog> SocialAutoLogs => Set<SocialAutoLog>();
     public DbSet<SocialNote> SocialNotes => Set<SocialNote>();
     public DbSet<SocialLead> SocialLeads => Set<SocialLead>();
     public DbSet<SocialLeadForm> SocialLeadForms => Set<SocialLeadForm>();
@@ -83,6 +104,8 @@ public class CmsDbContext : DbContext
     public DbSet<KeywordObservation> KeywordObservations => Set<KeywordObservation>();
     public DbSet<KeywordContent> KeywordContent => Set<KeywordContent>();
     public DbSet<KeywordSourceRun> KeywordSourceRuns => Set<KeywordSourceRun>();
+    public DbSet<SitePlace> SitePlaces => Set<SitePlace>();
+    public DbSet<SitePageText> SitePageTexts => Set<SitePageText>();
     public DbSet<WorkProject> WorkProjects => Set<WorkProject>();
     public DbSet<WorkStatus> WorkStatuses => Set<WorkStatus>();
     public DbSet<WorkProjectMember> WorkProjectMembers => Set<WorkProjectMember>();
@@ -659,6 +682,8 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Tags).HasMaxLength(400);
             e.Property(x => x.LastMessagePreview).HasMaxLength(200);
             e.Property(x => x.ChatStatus).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Stage).HasMaxLength(20);
+            e.Property(x => x.NeedsPersonReason).HasMaxLength(200);
         });
         b.Entity<WaMessage>(e =>
         {
@@ -941,6 +966,38 @@ public class CmsDbContext : DbContext
             e.HasKey(x => x.SettingsId);
             e.Property(x => x.SettingsId).ValueGeneratedNever();
         });
+        // Marketing → Manage Website (42_CMSDatabase_Manage_Website.sql)
+        b.Entity<SitePlace>(e =>
+        {
+            e.ToTable("SitePlaces");
+            e.HasKey(x => x.PlaceId);
+            e.Property(x => x.Site).HasMaxLength(20);
+            e.Property(x => x.City).HasMaxLength(100);
+            e.Property(x => x.State).HasMaxLength(100);
+            e.Property(x => x.Area).HasMaxLength(100);
+            e.Property(x => x.AlsoKnownAs).HasMaxLength(200);
+            e.Property(x => x.UpdatedByName).HasMaxLength(200);
+            e.HasIndex(x => new { x.Site, x.City, x.State, x.Area }).IsUnique();
+        });
+        b.Entity<SitePageText>(e =>
+        {
+            e.ToTable("SitePageTexts");
+            e.HasKey(x => x.PageTextId);
+            e.Property(x => x.Site).HasMaxLength(20);
+            e.Property(x => x.Path).HasMaxLength(400);
+            e.Property(x => x.MainKeyword).HasMaxLength(200);
+            e.Property(x => x.Title).HasMaxLength(200);
+            e.Property(x => x.Description).HasMaxLength(400);
+            e.Property(x => x.Intro).HasMaxLength(4000);
+            e.Property(x => x.DraftTitle).HasMaxLength(200);
+            e.Property(x => x.DraftDescription).HasMaxLength(400);
+            e.Property(x => x.DraftIntro).HasMaxLength(4000);
+            e.Property(x => x.DraftNote).HasMaxLength(1000);
+            e.Property(x => x.DraftByName).HasMaxLength(200);
+            e.Property(x => x.LiveByName).HasMaxLength(200);
+            e.HasIndex(x => new { x.Site, x.Path }).IsUnique();
+        });
+
         b.Entity<KeywordTopic>(e =>
         {
             e.ToTable("KeywordTopics");
@@ -1018,6 +1075,149 @@ public class CmsDbContext : DbContext
             e.Property(x => x.VerifyTokenEnc).HasMaxLength(400);
             e.Property(x => x.AccessTokenHint).HasMaxLength(8);
             e.Property(x => x.WebhookUrl).HasMaxLength(400);
+        });
+        // WhatsApp enquiries and auto-replies (43_CMSDatabase_WhatsApp_Enquiries.sql)
+        b.Entity<WaAutoRulesRow>(e =>
+        {
+            e.ToTable("WaAutoRules");
+            e.HasKey(x => x.RulesId);
+            e.Property(x => x.RulesId).ValueGeneratedNever();
+            e.Property(x => x.WelcomeText).HasMaxLength(1000);
+            e.Property(x => x.HoursText).HasMaxLength(1000);
+            e.Property(x => x.AddressText).HasMaxLength(1000);
+            e.Property(x => x.BookingText).HasMaxLength(1000);
+            e.Property(x => x.HandoverText).HasMaxLength(1000);
+            e.Property(x => x.EmergencyText).HasMaxLength(1000);
+            e.Property(x => x.FollowUpText).HasMaxLength(1000);
+        });
+        b.Entity<WaAutoLog>(e =>
+        {
+            e.ToTable("WaAutoLog");
+            e.HasKey(x => x.LogId);
+            e.Property(x => x.LogId).ValueGeneratedNever();
+            e.Property(x => x.Intent).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Action).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.ReplyText).HasMaxLength(2000);
+            e.Property(x => x.Kinds).HasMaxLength(100);
+        });
+        // Business profiles (44_CMSDatabase_Business_Profiles.sql)
+        b.Entity<SocialAutoLog>(e =>
+        {
+            e.ToTable("SocialAutoLog");
+            e.HasKey(x => x.LogId);
+            e.Property(x => x.LogId).ValueGeneratedNever();
+            e.Property(x => x.Channel).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Intent).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Action).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.ReplyText).HasMaxLength(2000);
+        });
+        // Doctor Dekho doctors' pages and links (48_CMSDatabase_Doctor_Presence.sql)
+        b.Entity<DoctorPresence>(e =>
+        {
+            e.ToTable("DoctorPresence");
+            e.HasKey(x => x.DoctorKey);
+            e.Property(x => x.DoctorKey).HasMaxLength(80);
+            e.Property(x => x.Slug).HasMaxLength(220).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        });
+        // Google reviews and indexing (47_CMSDatabase_Google_Reviews_Indexing.sql)
+        b.Entity<GoogleReview>(e =>
+        {
+            e.ToTable("GoogleReviews");
+            e.HasKey(x => x.ReviewId);
+            e.Property(x => x.ReviewId).ValueGeneratedNever();
+            e.Property(x => x.Brand).HasMaxLength(30).IsRequired();
+            e.Property(x => x.ReviewName).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.ReviewName).IsUnique();
+        });
+        b.Entity<GoogleReviewSettings>(e =>
+        {
+            e.ToTable("GoogleReviewSettings");
+            e.HasKey(x => x.SettingsId);
+            e.Property(x => x.SettingsId).ValueGeneratedNever();
+        });
+        b.Entity<GoogleIndexCheck>(e =>
+        {
+            e.ToTable("GoogleIndexChecks");
+            e.HasKey(x => x.CheckId);
+            e.Property(x => x.CheckId).ValueGeneratedNever();
+            e.Property(x => x.Site).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Url).HasMaxLength(800).IsRequired();
+            e.HasIndex(x => new { x.Site, x.Url }).IsUnique();
+        });
+        b.Entity<GoogleSitemapRow>(e =>
+        {
+            e.ToTable("GoogleSitemaps");
+            e.HasKey(x => x.SitemapId);
+            e.Property(x => x.SitemapId).ValueGeneratedNever();
+            e.Property(x => x.Site).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Path).HasMaxLength(800).IsRequired();
+            e.HasIndex(x => new { x.Site, x.Path }).IsUnique();
+        });
+        // Brand Studio (46_CMSDatabase_Brand_Studio.sql)
+        b.Entity<BrandQuestion>(e =>
+        {
+            e.ToTable("BrandQuestions");
+            e.HasKey(x => x.QuestionId);
+            e.Property(x => x.QuestionId).ValueGeneratedNever();
+            e.Property(x => x.Brand).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Question).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Normalized).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.Brand, x.Normalized }).IsUnique();
+        });
+        b.Entity<BrandAnswer>(e =>
+        {
+            e.ToTable("BrandAnswers");
+            e.HasKey(x => x.AnswerId);
+            e.Property(x => x.AnswerId).ValueGeneratedNever();
+            e.Property(x => x.Body).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => x.QuestionId).IsUnique();
+        });
+        b.Entity<BrandPiece>(e =>
+        {
+            e.ToTable("BrandPieces");
+            e.HasKey(x => x.PieceId);
+            e.Property(x => x.PieceId).ValueGeneratedNever();
+            e.Property(x => x.Channel).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Body).HasMaxLength(4000).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.QuestionId, x.Channel }).IsUnique();
+        });
+        b.Entity<BrandProfile>(e =>
+        {
+            e.ToTable("BrandProfiles");
+            e.HasKey(x => x.Brand);
+            e.Property(x => x.Brand).HasMaxLength(30);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.About).HasMaxLength(139);
+            e.Property(x => x.Description).HasMaxLength(750);
+        });
+        b.Entity<SeoPage>(e =>
+        {
+            e.ToTable("SeoPages");
+            e.HasKey(x => new { x.Site, x.Path });
+            e.Property(x => x.Site).HasMaxLength(20);
+            e.Property(x => x.Path).HasMaxLength(400);
+        });
+        b.Entity<DoctorListing>(e => { e.ToTable("DoctorListings"); e.HasKey(x => new { x.DoctorKey, x.Directory }); });
+        b.Entity<SeoSite>(e => { e.ToTable("SeoSites"); e.HasKey(x => x.Site); });
+        b.Entity<SeoUptimeCheck>(e => { e.ToTable("SeoUptime"); e.HasKey(x => x.UptimeId); });
+        b.Entity<SeoVital>(e => { e.ToTable("SeoVitals"); e.HasKey(x => new { x.Site, x.Path }); e.Property(x => x.Cls).HasPrecision(6, 3); });
+        b.Entity<SeoReport>(e => { e.ToTable("SeoReports"); e.HasKey(x => x.ReportId); });
+        b.Entity<SeoAiCheck>(e => { e.ToTable("SeoAiChecks"); e.HasKey(x => x.CheckId); });
+        b.Entity<SiteConditionName>(e => { e.ToTable("SiteConditionNames"); e.HasKey(x => new { x.Site, x.Slug }); });
+        b.Entity<BrandChannel>(e =>
+        {
+            e.ToTable("BrandChannels");
+            e.HasKey(x => new { x.Channel, x.ChannelRef });
+            e.Property(x => x.Channel).HasMaxLength(20);
+            e.Property(x => x.ChannelRef).HasMaxLength(100);
+            e.Property(x => x.Brand).HasMaxLength(30);
         });
         b.Entity<WaSettings>(e =>
         {

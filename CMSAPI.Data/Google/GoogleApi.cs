@@ -17,6 +17,8 @@ namespace CMSAPI.Data.Google;
 ///                (Google:AdsDeveloperToken) and sent only when set.
 ///   Search Console  www.googleapis.com/webmasters/v3
 ///   Data Manager datamanager.googleapis.com v1 events:ingest (offline click conversions)
+///   Business Profile  mybusinessaccountmanagement v1 (accounts) and mybusinessbusinessinformation v1 (locations).
+///                Needs Google's approval of the Cloud project for the Business Profile APIs (quota 0 until then).
 /// </summary>
 public class GoogleApi : IGoogleApi
 {
@@ -25,8 +27,9 @@ public class GoogleApi : IGoogleApi
         "openid", "email",
         "https://www.googleapis.com/auth/analytics.readonly",
         "https://www.googleapis.com/auth/adwords",
-        "https://www.googleapis.com/auth/webmasters.readonly",
+        "https://www.googleapis.com/auth/webmasters",
         "https://www.googleapis.com/auth/datamanager",
+        "https://www.googleapis.com/auth/business.manage",
     };
 
     private static readonly ConcurrentDictionary<string, (string Token, DateTime Until)> Tokens = new();
@@ -280,6 +283,168 @@ public class GoogleApi : IGoogleApi
         return Arr(doc, "siteEntry")
             .Where(s => Str(s, "permissionLevel") != "siteUnverifiedUser")
             .Select(s => Str(s, "siteUrl") ?? string.Empty).Where(s => s.Length > 0).ToList();
+    }
+
+    // ── Business Profile ─────────────────────────────────────────────────────
+
+    private const string GbpReadMask = "name,title,phoneNumbers,websiteUri,profile,storefrontAddress,categories,regularHours,metadata";
+
+    public async Task<List<GbpLocation>> BusinessLocationsAsync(GoogleClient c, CancellationToken ct = default)
+    {
+        var accounts = new List<string>();
+        string? token = null;
+        do
+        {
+            var doc = await CallAsync(c, HttpMethod.Get, "https://mybusinessaccountmanagement.googleapis.com/v1/accounts?pageSize=20" +
+                (token == null ? string.Empty : "&pageToken=" + Uri.EscapeDataString(token)), null, ct);
+            accounts.AddRange(Arr(doc, "accounts").Select(a => Str(a, "name")).OfType<string>());
+            token = Str(doc, "nextPageToken");
+        } while (token != null && accounts.Count < 100);
+
+        var list = new List<GbpLocation>();
+        foreach (var account in accounts)
+        {
+            token = null;
+            do
+            {
+                var doc = await CallAsync(c, HttpMethod.Get, $"https://mybusinessbusinessinformation.googleapis.com/v1/{account}/locations?pageSize=100&readMask={GbpReadMask}" +
+                    (token == null ? string.Empty : "&pageToken=" + Uri.EscapeDataString(token)), null, ct);
+                list.AddRange(Arr(doc, "locations").Select(l => Location(l, account)));
+                token = Str(doc, "nextPageToken");
+            } while (token != null && list.Count < 500);
+        }
+        return list;
+    }
+
+    public async Task<GbpLocation> BusinessLocationAsync(GoogleClient c, string locationName, CancellationToken ct = default)
+    {
+        var doc = await CallAsync(c, HttpMethod.Get, $"https://mybusinessbusinessinformation.googleapis.com/v1/{locationName}?readMask={GbpReadMask}", null, ct);
+        return Location(doc, null);
+    }
+
+    public async Task<GbpLocation> UpdateBusinessLocationAsync(GoogleClient c, string locationName, System.Text.Json.Nodes.JsonObject patch, string updateMask, CancellationToken ct = default)
+    {
+        var doc = await CallAsync(c, HttpMethod.Patch,
+            $"https://mybusinessbusinessinformation.googleapis.com/v1/{locationName}?updateMask={Uri.EscapeDataString(updateMask)}", patch, ct);
+        return doc.ValueKind == JsonValueKind.Object && Str(doc, "name") != null ? Location(doc, null) : await BusinessLocationAsync(c, locationName, ct);
+    }
+
+    public async Task<(string Name, string? Url)> CreateLocalPostAsync(GoogleClient c, string accountName, string locationName, string summary, string actionType, string? url, CancellationToken ct = default)
+    {
+        var parent = $"{accountName}/{locationName}";   // accounts/1/locations/2
+        var body = new Dictionary<string, object> { ["languageCode"] = "en", ["summary"] = summary, ["topicType"] = "STANDARD" };
+        if (!string.IsNullOrEmpty(url) && actionType != "CALL") body["callToAction"] = new { actionType, url };
+        var doc = await CallAsync(c, HttpMethod.Post, $"https://mybusiness.googleapis.com/v4/{parent}/localPosts", body, ct);
+        return (Str(doc, "name") ?? string.Empty, Str(doc, "searchUrl"));
+    }
+
+    // ── Reviews and indexing ─────────────────────────────────────────────────
+
+    private static readonly string[] StarWords = { "STAR_RATING_UNSPECIFIED", "ONE", "TWO", "THREE", "FOUR", "FIVE" };
+
+    private static DateTime When(JsonElement e, string name) =>
+        DateTime.TryParse(Str(e, name), System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var d) ? d : DateTime.MinValue;
+
+    public async Task<List<GbpReview>> ReviewsAsync(GoogleClient c, string accountName, string locationName, int max, CancellationToken ct = default)
+    {
+        var list = new List<GbpReview>();
+        string? page = null;
+        do
+        {
+            var url = $"https://mybusiness.googleapis.com/v4/{accountName}/{locationName}/reviews?pageSize=50&orderBy=updateTime%20desc"
+                      + (page != null ? "&pageToken=" + Uri.EscapeDataString(page) : string.Empty);
+            var doc = await CallAsync(c, HttpMethod.Get, url, null, ct);
+            foreach (var r in Arr(doc, "reviews"))
+            {
+                var who = Obj(r, "reviewer");
+                var reply = Obj(r, "reviewReply");
+                list.Add(new GbpReview
+                {
+                    Name = Str(r, "name") ?? string.Empty,
+                    ReviewerName = Str(who, "displayName"),
+                    Anonymous = Bool(who, "isAnonymous") == true,
+                    Stars = Math.Max(0, Array.IndexOf(StarWords, Str(r, "starRating") ?? string.Empty)),
+                    Comment = Str(r, "comment"),
+                    WrittenAt = When(r, "createTime"),
+                    EditedAt = When(r, "updateTime"),
+                    Reply = Str(reply, "comment"),
+                    ReplyAt = reply.ValueKind == JsonValueKind.Object ? When(reply, "updateTime") : null,
+                });
+            }
+            page = Str(doc, "nextPageToken");
+        } while (page != null && list.Count < max);
+        return list.Take(max).ToList();
+    }
+
+    public async Task ReplyToReviewAsync(GoogleClient c, string reviewName, string comment, CancellationToken ct = default) =>
+        await CallAsync(c, HttpMethod.Put, $"https://mybusiness.googleapis.com/v4/{reviewName}/reply", new { comment }, ct);
+
+    public async Task<GscInspection> InspectUrlAsync(GoogleClient c, string site, string url, CancellationToken ct = default)
+    {
+        var doc = await CallAsync(c, HttpMethod.Post, "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect",
+            new { inspectionUrl = url, siteUrl = site, languageCode = "en-US" }, ct);
+        var x = Obj(Obj(doc, "inspectionResult"), "indexStatusResult");
+        var crawl = When(x, "lastCrawlTime");
+        return new GscInspection
+        {
+            Verdict = Str(x, "verdict"), CoverageState = Str(x, "coverageState"), IndexingState = Str(x, "indexingState"),
+            RobotsState = Str(x, "robotsTxtState"), FetchState = Str(x, "pageFetchState"),
+            GoogleCanonical = Str(x, "googleCanonical"), UserCanonical = Str(x, "userCanonical"),
+            LastCrawlAt = crawl == DateTime.MinValue ? null : crawl,
+        };
+    }
+
+    public async Task<List<GscSitemap>> SitemapsAsync(GoogleClient c, string site, CancellationToken ct = default)
+    {
+        var doc = await CallAsync(c, HttpMethod.Get, $"https://www.googleapis.com/webmasters/v3/sites/{Uri.EscapeDataString(site)}/sitemaps", null, ct);
+        return Arr(doc, "sitemap").Select(m =>
+        {
+            DateTime? D(string n) { var d = When(m, n); return d == DateTime.MinValue ? null : d; }
+            return new GscSitemap
+            {
+                Path = Str(m, "path") ?? string.Empty, LastSubmitted = D("lastSubmitted"), LastRead = D("lastDownloaded"),
+                IsPending = Bool(m, "isPending") == true, Errors = Int(m, "errors") ?? 0, Warnings = Int(m, "warnings") ?? 0,
+                Submitted = Arr(m, "contents").Select(x => (long?)(Num(x, "submitted") ?? 0)).Sum(),
+            };
+        }).Where(m => m.Path.Length > 0).ToList();
+    }
+
+    public async Task SubmitSitemapAsync(GoogleClient c, string site, string sitemapUrl, CancellationToken ct = default) =>
+        await CallAsync(c, HttpMethod.Put, $"https://www.googleapis.com/webmasters/v3/sites/{Uri.EscapeDataString(site)}/sitemaps/{Uri.EscapeDataString(sitemapUrl)}", null, ct);
+
+    private static GbpLocation Location(JsonElement l, string? account)
+    {
+        string? Inner(string obj, string name) => l.TryGetProperty(obj, out var o) && o.ValueKind == JsonValueKind.Object ? Str(o, name) : null;
+        string? address = null;
+        if (l.TryGetProperty("storefrontAddress", out var a) && a.ValueKind == JsonValueKind.Object)
+        {
+            var parts = Arr(a, "addressLines").Select(x => x.GetString()).Concat(new[] { Str(a, "sublocality"), Str(a, "locality"), Str(a, "administrativeArea") })
+                .Where(x => !string.IsNullOrWhiteSpace(x)).ToList();
+            var pin = Str(a, "postalCode");
+            address = string.Join(", ", parts) + (pin == null ? string.Empty : " " + pin);
+        }
+        string? category = null;
+        if (l.TryGetProperty("categories", out var cats) && cats.ValueKind == JsonValueKind.Object && cats.TryGetProperty("primaryCategory", out var pc) && pc.ValueKind == JsonValueKind.Object)
+            category = Str(pc, "displayName");
+        var other = new List<string>();
+        if (l.TryGetProperty("phoneNumbers", out var ph) && ph.ValueKind == JsonValueKind.Object)
+            other = Arr(ph, "additionalPhones").Select(x => x.GetString() ?? string.Empty).Where(x => x.Length > 0).ToList();
+        return new GbpLocation
+        {
+            Name = Str(l, "name") ?? string.Empty,
+            AccountName = account,
+            Title = Str(l, "title") ?? string.Empty,
+            Phone = Inner("phoneNumbers", "primaryPhone"),
+            OtherPhones = other,
+            Website = Str(l, "websiteUri"),
+            Description = Inner("profile", "description"),
+            Address = string.IsNullOrWhiteSpace(address) ? null : address,
+            Category = category,
+            Hours = l.TryGetProperty("regularHours", out var rh) ? CMSAPI.Application.Services.BrandRules.FromGoogleHours(rh) : new(),
+            MapsUri = Inner("metadata", "mapsUri"),
+            NewReviewUri = Inner("metadata", "newReviewUri"),
+        };
     }
 
     public async Task<List<GscRow>> SearchConsoleQueriesAsync(GoogleClient c, string site, DateOnly from, DateOnly to, string? pageUrl, int limit, CancellationToken ct = default)

@@ -1,0 +1,77 @@
+#nullable enable
+using System.Collections.Generic;
+using System.Linq;
+using CMSAPI.Application.Services;
+using Xunit;
+
+// Doctor Dekho doctors' pages and the links to them: reading the site's feed, the message to a doctor, and badge pages.
+public class DoctorPresenceTests
+{
+    [Fact]
+    public void The_feed_is_read_by_doctor_id_and_bad_rows_are_skipped()
+    {
+        var json = """
+        {"success":true,"data":[
+          {"slug":"dr-a-urology-purnea--3f2a-11","name":"Dr A (example)","kind":"partner","specialty":"Urology","city":"Purnea","gaps":["photo","fee","nonsense"]},
+          {"slug":"dr-b--u9","name":"Dr B (example)","kind":"unclaimed","gaps":[]},
+          {"slug":"../bad","name":"x"},
+          {"slug":"no-id-here","name":"y"}
+        ]}
+        """;
+        var feed = DoctorPresenceRules.ReadFeed(json);
+        Assert.Equal(2, feed.Count);
+        Assert.Equal(new[] { "photo", "fee" }, feed[0].Gaps);
+        Assert.Equal("unclaimed", feed[1].Kind);
+        Assert.Equal("3f2a-11", DoctorPresenceRules.Key(feed[0].Slug));
+        Assert.Empty(DoctorPresenceRules.ReadFeed("not json"));
+    }
+
+    [Fact]
+    public void The_message_names_the_share_page_and_what_is_missing_in_English_and_Hindi()
+    {
+        var en = DoctorPresenceRules.Message("Dr A (example)", "https://example.test/doctors/a--1/share", new List<string> { "photo", "fee" }, false);
+        Assert.Contains("Google listing", en);
+        Assert.Contains("Photo, Fee", en);
+        var hi = DoctorPresenceRules.Message("Dr A (example)", "https://example.test/doctors/a--1/share", new List<string>(), true);
+        Assert.Contains("Google लिस्टिंग", hi);
+        Assert.DoesNotContain("जानकारी अभी नहीं", hi);
+    }
+
+    [Fact]
+    public void Badge_pages_are_kept_clean_and_few()
+    {
+        Assert.Equal("https://clinic.example/about", DoctorPresenceRules.CleanBadgePage("https://clinic.example/about/?x=1"));
+        Assert.Null(DoctorPresenceRules.CleanBadgePage("https://doctordekho.nexeagle.com/doctors/a"));
+        Assert.Null(DoctorPresenceRules.CleanBadgePage("javascript:alert(1)"));
+        var (pages, added) = DoctorPresenceRules.AddBadgePage(null, "https://a.example");
+        Assert.True(added);
+        Assert.False(DoctorPresenceRules.AddBadgePage(pages, "https://A.example").Added);
+        var many = Enumerable.Range(0, 15).Aggregate((string?)null, (acc, i) => DoctorPresenceRules.AddBadgePage(acc, $"https://s{i}.example").Pages);
+        Assert.Equal(10, many!.Split('\n').Length);
+        Assert.True(DoctorPresenceRules.Priority(500, 2, "Unknown", false) > DoctorPresenceRules.Priority(10, 2, "Linked", true));
+    }
+
+    [Fact]
+    public void Other_listings_are_compared_with_Doctor_Dekho_in_plain_words()
+    {
+        Assert.True(ListingRules.SameName("Dr. A. Kumar", "A Kumar (example)") || ListingRules.SameName("Dr. A. Kumar", "A Kumar"));
+        Assert.True(ListingRules.SameName("Example Clinic Purnia", "Example Clinic"));
+        Assert.False(ListingRules.SameName("Sunrise Hospital", "Dr R Singh"));
+        Assert.Equal("9000000001", ListingRules.Phone10("+91 90000 00001"));
+        Assert.Equal(new[] { "9000000001", "9000000002" }, ListingRules.Phones("09000000001, +91-90000-00002"));
+
+        var same = ListingRules.Compare("JustDial", "Dr A Kumar", "Example Clinic", "Line Bazar, Purnea 854301", "854301", "Purnea", "+91 90000 00001",
+            "Example Clinic", "090000 00001", "Line Bazar, Purnia, Bihar 854301");
+        Assert.Empty(same);
+        var differs = ListingRules.Compare("JustDial", "Dr A Kumar", "Example Clinic", "Line Bazar, Purnea 854301", "854301", "Purnea", "+91 90000 00001",
+            "Sunrise Hospital", "90000 00009", "Katihar 854105");
+        Assert.Contains(differs, p => p.StartsWith("Name differs"));
+        Assert.Contains(differs, p => p.StartsWith("Phone differs: JustDial shows 9000000009, Doctor Dekho 9000000001"));
+        Assert.Contains(differs, p => p.StartsWith("PIN code differs"));
+        Assert.Contains("Confirm it with the clinic", ListingRules.Compare("Practo", "Dr B", null, null, null, "Araria", null, null, "9000000003", null).Single());
+
+        Assert.StartsWith("https://www.google.com/maps/search/?api=1&query=", ListingRules.SearchUrl("google", "Dr A Kumar", "Example Clinic", "Purnea"));
+        Assert.Contains("site%3Ajustdial.com", ListingRules.SearchUrl("justdial", "Dr A Kumar", null, "Purnea"));
+        Assert.False(ListingRules.Valid("facebook"));
+    }
+}

@@ -32,6 +32,84 @@ public interface IGoogleApi
     Task<List<GscQueryPageRow>> SearchConsoleDayAsync(GoogleClient c, string site, DateOnly day, int max, CancellationToken ct = default);
     /// <summary>Keyword Planner ideas (GenerateKeywordIdeas): from seed words or from a website.</summary>
     Task<List<KeywordIdea>> KeywordIdeasAsync(GoogleClient c, string customerId, string? loginCustomerId, KeywordIdeaRequest request, CancellationToken ct = default);
+
+    // Business profile (script 44)
+    /// <summary>Every Business Profile location the signed-in person manages, across their accounts.</summary>
+    Task<List<GbpLocation>> BusinessLocationsAsync(GoogleClient c, CancellationToken ct = default);
+    Task<GbpLocation> BusinessLocationAsync(GoogleClient c, string locationName, CancellationToken ct = default);
+    /// <summary>locations.patch with an updateMask; returns the location as Google has it afterwards.</summary>
+    Task<GbpLocation> UpdateBusinessLocationAsync(GoogleClient c, string locationName, System.Text.Json.Nodes.JsonObject patch, string updateMask, CancellationToken ct = default);
+    /// <summary>A Business Profile post (v4 localPosts, topic STANDARD) with a button; returns Google's post name and its link.</summary>
+    Task<(string Name, string? Url)> CreateLocalPostAsync(GoogleClient c, string accountName, string locationName, string summary, string actionType, string? url, CancellationToken ct = default);
+
+    // Reviews and indexing (script 47)
+    /// <summary>A location's reviews, most recently changed first (v4 reviews.list), up to max.</summary>
+    Task<List<GbpReview>> ReviewsAsync(GoogleClient c, string accountName, string locationName, int max, CancellationToken ct = default);
+    /// <summary>Puts (or replaces) the reply to a review; it shows publicly on Google.</summary>
+    Task ReplyToReviewAsync(GoogleClient c, string reviewName, string comment, CancellationToken ct = default);
+    /// <summary>Search Console URL Inspection: whether Google has the page in its index, and why not.</summary>
+    Task<GscInspection> InspectUrlAsync(GoogleClient c, string site, string url, CancellationToken ct = default);
+    Task<List<GscSitemap>> SitemapsAsync(GoogleClient c, string site, CancellationToken ct = default);
+    /// <summary>Asks Google to read a sitemap again (needs the webmasters scope).</summary>
+    Task SubmitSitemapAsync(GoogleClient c, string site, string sitemapUrl, CancellationToken ct = default);
+}
+
+public class GbpReview
+{
+    /// <summary>accounts/1/locations/2/reviews/3</summary>
+    public string Name { get; set; } = string.Empty;
+    public string? ReviewerName { get; set; }
+    public bool Anonymous { get; set; }
+    public int Stars { get; set; }
+    public string? Comment { get; set; }
+    public DateTime WrittenAt { get; set; }
+    public DateTime EditedAt { get; set; }
+    public string? Reply { get; set; }
+    public DateTime? ReplyAt { get; set; }
+}
+
+public class GscInspection
+{
+    /// <summary>PASS, PARTIAL, FAIL or NEUTRAL</summary>
+    public string? Verdict { get; set; }
+    public string? CoverageState { get; set; }
+    public string? IndexingState { get; set; }
+    public string? RobotsState { get; set; }
+    public string? FetchState { get; set; }
+    public string? GoogleCanonical { get; set; }
+    public string? UserCanonical { get; set; }
+    public DateTime? LastCrawlAt { get; set; }
+}
+
+public class GscSitemap
+{
+    public string Path { get; set; } = string.Empty;
+    public DateTime? LastSubmitted { get; set; }
+    public DateTime? LastRead { get; set; }
+    public bool IsPending { get; set; }
+    public int Errors { get; set; }
+    public int Warnings { get; set; }
+    public long? Submitted { get; set; }
+}
+
+/// <summary>A Business Profile location, as far as the CMS uses it.</summary>
+public class GbpLocation
+{
+    /// <summary>locations/456</summary>
+    public string Name { get; set; } = string.Empty;
+    /// <summary>accounts/123</summary>
+    public string? AccountName { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public List<string> OtherPhones { get; set; } = new();
+    public string? Website { get; set; }
+    public string? Description { get; set; }
+    public string? Address { get; set; }
+    public string? Category { get; set; }
+    public List<CMSAPI.Application.Models.DayHours> Hours { get; set; } = new();
+    public string? MapsUri { get; set; }
+    /// <summary>metadata.newReviewUri: the link that opens Google's review box for this place.</summary>
+    public string? NewReviewUri { get; set; }
 }
 
 /// <summary>What signs a call in: the account's OAuth client and the refresh token from its sign-in.</summary>

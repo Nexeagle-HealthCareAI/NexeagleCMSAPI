@@ -7,7 +7,8 @@ namespace CMSAPI.Services;
 /// <summary>
 /// CMS → Social in the background: publishes approved posts when due (every 30 seconds, Instagram containers
 /// included), and reads each connected account from Meta every 3 hours (posts, numbers, comments, followers,
-/// ads; lead forms once a day). Nothing happens until an account is connected in Social → Setup.
+/// ads; lead forms once a day). Nothing happens until an account is connected in Social → Setup. Every loop
+/// also runs the enquiries and auto-replies (ISocialAutoService.RunAsync).
 /// </summary>
 public class SocialWorker : BackgroundService
 {
@@ -30,6 +31,13 @@ public class SocialWorker : BackgroundService
             {
                 using (var scope = _services.CreateScope())
                     await scope.ServiceProvider.GetRequiredService<ISocialComposeService>().PublishDueAsync(stoppingToken);
+                // Enquiries and auto-replies: new messages and comments, due follow-ups.
+                try
+                {
+                    using var scope = _services.CreateScope();
+                    await scope.ServiceProvider.GetRequiredService<ISocialAutoService>().RunAsync(stoppingToken);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException) { _logger.LogError(ex, "Social auto-replies failed; trying again shortly."); }
 
                 List<(Guid Id, DateTime? Synced)> accounts;
                 using (var scope = _services.CreateScope())
@@ -52,7 +60,7 @@ public class SocialWorker : BackgroundService
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested) { return; }
             catch (Exception ex) { _logger.LogError(ex, "Social worker failed; trying again shortly."); }
-            try { await Task.Delay(TimeSpan.FromSeconds(30), stoppingToken); } catch (OperationCanceledException) { return; }
+            try { await Task.Delay(TimeSpan.FromSeconds(15), stoppingToken); } catch (OperationCanceledException) { return; }
         }
     }
 }

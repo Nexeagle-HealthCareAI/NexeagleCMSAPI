@@ -440,6 +440,25 @@ public class GoogleSetupService : IGoogleSetupService
             State = string.IsNullOrEmpty(a.SearchConsoleSite) ? "todo" : "ok",
             Detail = a.SearchConsoleSite ?? "Shows the searches that led to each page.",
         });
+        var business = new GoogleCheck { Key = "business", Label = "Business Profile (optional)" };
+        if (c == null) { business.State = "todo"; business.Detail = "Sign in with Google first."; }
+        else if (string.IsNullOrEmpty(a.BusinessLocationName))
+        {
+            business.State = "todo";
+            business.Detail = "Choose the location in Marketing → Business profile. The Google Cloud project needs Google's approval for the Business Profile APIs "
+                + "(the \"Application for Basic API Access\" form), the My Business Account Management and Business Information APIs switched on, and a new sign-in here.";
+        }
+        else
+        {
+            try
+            {
+                await _google.BusinessLocationAsync(c, a.BusinessLocationName);
+                business.State = "ok";
+                business.Detail = a.BusinessLocationTitle;
+            }
+            catch (GoogleApiException ex) { business.State = "fail"; business.Detail = ex.Message; }
+        }
+        items.Add(business);
         var ready = items.Where(i => i.Key is "signin" or "analytics").All(i => i.State == "ok");
         return WorkResult<GoogleChecks>.Success(new GoogleChecks { Ready = ready, Items = items });
     }
