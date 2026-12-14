@@ -166,10 +166,11 @@ public class DoctorPresenceService : IDoctorPresenceService
     public async Task<bool> BadgeSeenAsync(string slug, string page)
     {
         var clean = DoctorPresenceRules.CleanBadgePage(page);
-        var key = DoctorPresenceRules.ValidSlug(slug ?? string.Empty) ? DoctorPresenceRules.Key(slug!) : null;
-        if (clean == null || key == null) return false;
-        // Only doctors already in the list, so the endpoint cannot be used to add rows.
-        var p = await _db.DoctorPresence.FirstOrDefaultAsync(x => x.DoctorKey == key);
+        if (clean == null || !DoctorPresenceRules.ValidSlug(slug ?? string.Empty)) return false;
+        var key = DoctorPresenceRules.Key(slug!);
+        // Only doctors already in the list, so the endpoint cannot be used to add rows. A clean address has no id in it.
+        var p = key != null ? await _db.DoctorPresence.FirstOrDefaultAsync(x => x.DoctorKey == key)
+            : await _db.DoctorPresence.FirstOrDefaultAsync(x => x.Slug == slug);
         if (p == null) return false;
         var (pages, added) = DoctorPresenceRules.AddBadgePage(p.BadgePages, clean);
         if (!added && p.BadgeSeenAt > _now().AddHours(-12)) return true;
@@ -186,22 +187,23 @@ public class DoctorPresenceService : IDoctorPresenceService
         var feed = DoctorPresenceRules.ReadFeed(body);
         if (feed.Count == 0) return 0;
         var now = _now();
+        var keyBySlug = feed.GroupBy(d => d.Slug).ToDictionary(g => g.Key, g => g.First().DoctorKey);
 
         // Search Console showings of each doctor page, 28 days.
         var since = DateOnly.FromDateTime(now.AddDays(-28));
         var pages = (await _db.KeywordObservations.AsNoTracking()
                 .Where(o => o.Source == "gsc" && o.Day >= since && o.Page != null && o.Page.Contains("/doctors/"))
                 .Select(o => new { o.Page, o.Impressions, o.Clicks }).ToListAsync(ct))
-            .GroupBy(o => DoctorPresenceRules.Key(o.Page!.Split('?')[0].TrimEnd('/').Split('/').Last()) ?? string.Empty)
+            .GroupBy(o => DoctorPresenceRules.KeyOfPage(o.Page!, keyBySlug) ?? string.Empty)
             .ToDictionary(g => g.Key, g => (Impressions: g.Sum(x => x.Impressions), Clicks: g.Sum(x => x.Clicks)));
 
-        var visits = await VisitsAsync(now, ct);
+        var visits = await VisitsAsync(now, keyBySlug, ct);
 
         var rows = await _db.DoctorPresence.ToDictionaryAsync(p => p.DoctorKey, ct);
         var seen = new HashSet<string>();
         foreach (var d in feed)
         {
-            var key = DoctorPresenceRules.Key(d.Slug)!;
+            var key = d.DoctorKey;
             if (!seen.Add(key)) continue;
             if (!rows.TryGetValue(key, out var p))
             {
@@ -237,7 +239,7 @@ public class DoctorPresenceService : IDoctorPresenceService
     }
 
     /// <summary>Visits tagged doctor-listing or doctor-badge per doctor in 90 days, or null when Analytics cannot be read.</summary>
-    private async Task<Dictionary<(string, string), int>?> VisitsAsync(DateTime now, CancellationToken ct)
+    private async Task<Dictionary<(string, string), int>?> VisitsAsync(DateTime now, IReadOnlyDictionary<string, string> keyBySlug, CancellationToken ct)
     {
         var a = await _db.GoogleAccounts.AsNoTracking().FirstOrDefaultAsync(x => x.IsActive && x.Site == "doctordekho" && x.Ga4PropertyId != null, ct);
         var c = a == null ? null : _keys.Client(a);
@@ -253,7 +255,7 @@ public class DoctorPresenceService : IDoctorPresenceService
             var map = new Dictionary<(string, string), int>();
             foreach (var r in report.Rows)
             {
-                var key = DoctorPresenceRules.Key(r.Dimensions.ElementAtOrDefault(1)?.Split('?')[0].TrimEnd('/').Split('/').Last() ?? string.Empty);
+                var key = DoctorPresenceRules.KeyOfPage(r.Dimensions.ElementAtOrDefault(1) ?? string.Empty, keyBySlug);
                 if (key == null) continue;
                 var k = (key, r.Dimensions[0]);
                 map[k] = map.GetValueOrDefault(k) + (int)Math.Round(r.Metrics.ElementAtOrDefault(0));

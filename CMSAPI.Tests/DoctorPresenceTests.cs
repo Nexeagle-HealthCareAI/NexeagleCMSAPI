@@ -27,6 +27,26 @@ public class DoctorPresenceTests
     }
 
     [Fact]
+    public void Doctors_at_clean_addresses_are_known_by_the_id_the_feed_gives()
+    {
+        const string json = """
+        {"success":true,"data":[
+          {"id":"F7445125-DF8B-45D9","slug":"dr-a-urology-purnea","name":"Dr A (example)","kind":"partner","gaps":[]},
+          {"slug":"dr-b-ent-purnea--9b82","name":"Dr B (example)","kind":"unclaimed","gaps":[]},
+          {"slug":"dr-c-ent-purnea","name":"Dr C (example)","gaps":[]}
+        ]}
+        """;
+        var feed = DoctorPresenceRules.ReadFeed(json);
+        Assert.Equal(2, feed.Count);
+        Assert.Equal("f7445125-df8b-45d9", feed[0].DoctorKey);
+        Assert.Equal("9b82", feed[1].DoctorKey);
+        var bySlug = feed.ToDictionary(d => d.Slug, d => d.DoctorKey);
+        Assert.Equal("f7445125-df8b-45d9", DoctorPresenceRules.KeyOfPage("https://doctordekho.nexeagle.com/doctors/dr-a-urology-purnea?utm_campaign=doctor-listing", bySlug));
+        Assert.Equal("f7445125-df8b-45d9", DoctorPresenceRules.KeyOfPage("/doctors/dr-a-urology-purnea--F7445125-DF8B-45D9", bySlug));
+        Assert.Null(DoctorPresenceRules.KeyOfPage("/doctors/someone-else", bySlug));
+    }
+
+    [Fact]
     public void The_message_names_the_share_page_and_what_is_missing_in_English_and_Hindi()
     {
         var en = DoctorPresenceRules.Message("Dr A (example)", "https://example.test/doctors/a--1/share", new List<string> { "photo", "fee" }, false);

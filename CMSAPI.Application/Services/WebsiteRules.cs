@@ -198,7 +198,8 @@ public static class WebsiteRules
         IEnumerable<(Guid Id, string Name)> topics, IEnumerable<(string Path, string? By)> drafts, CoverageDto? coverage)
     {
         var list = new List<FixItemDto>();
-        var all = new HashSet<string>(sitemapPaths.Select(NormalizePath).Concat(stats.Keys));
+        var sitemap = new HashSet<string>(sitemapPaths.Select(NormalizePath));
+        var all = new HashSet<string>(sitemap.Concat(stats.Keys));
 
         foreach (var d in drafts)
             list.Add(new FixItemDto
@@ -212,6 +213,9 @@ public static class WebsiteRules
         foreach (var g in all.Select(p => (Path: p, Base: DoctorBase(p))).Where(x => x.Base != null).GroupBy(x => x.Base!).Where(g => g.Count() > 1))
         {
             var paths = g.Select(x => x.Path).OrderByDescending(p => stats.TryGetValue(p, out var s) ? s.Impressions : 0).ToList();
+            // Doctor Dekho moved doctors from "name--id" to clean addresses and sends the old one on for good (308). When the
+            // sitemap lists one of them and the others are old "--id" addresses, Google is only carrying the ranking over.
+            if (sitemap.Count > 0 && paths.Count(sitemap.Contains) == 1 && paths.Where(p => !sitemap.Contains(p)).All(p => p.Contains("--"))) continue;
             var imp = paths.Sum(p => stats.TryGetValue(p, out var s) ? s.Impressions : 0);
             list.Add(new FixItemDto
             {

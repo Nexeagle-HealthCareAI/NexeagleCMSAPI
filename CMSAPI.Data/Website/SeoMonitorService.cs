@@ -520,6 +520,12 @@ public class SeoMonitorService : ISeoMonitorService
         var health = await HealthAsync(s, ct);
         if (!health.Uptime.Up)
             list.Add(new FixItemDto { Kind = "site-down", Priority = 1, Title = $"{SiteName(s)} is not answering", Detail = $"The home page has failed its last checks (since {health.Uptime.LastOutageAt:HH:mm} UTC).", Action = "Check the server and the last deploy now.", Impressions = long.MaxValue / 4 });
+        var google = await _db.GoogleAccounts.AsNoTracking().Where(a => a.Site == s)
+            .Select(a => new { a.RefreshTokenEnc, a.SearchConsoleSite, a.Ga4PropertyId }).ToListAsync(ct);
+        var missing = SeoRules.GoogleGaps(google.Count > 0, google.Any(a => a.RefreshTokenEnc != null),
+            google.Any(a => a.RefreshTokenEnc != null && a.SearchConsoleSite != null), google.Any(a => a.RefreshTokenEnc != null && a.Ga4PropertyId != null));
+        if (missing != null)
+            list.Add(new FixItemDto { Kind = "google-setup", Priority = missing.Value.Priority, Title = $"{SiteName(s)}: {missing.Value.Title}", Detail = missing.Value.Detail, Action = "Open Google → Setup, sign in with the Google account that owns the site, then choose its Search Console site and Analytics property.", Impressions = long.MaxValue / 8 });
         foreach (var d in (await RanksAsync(s, ct)).Drops.Take(6))
             list.Add(new FixItemDto
             {
@@ -542,8 +548,8 @@ public class SeoMonitorService : ISeoMonitorService
         var blocked = ai.Crawlers.Where(c => !c.Allowed && c.Bot is "OAI-SearchBot" or "ChatGPT-User" or "PerplexityBot" or "Claude-SearchBot" or "Claude-User" or "Bingbot" or "Googlebot").ToList();
         if (blocked.Count > 0)
             list.Add(new FixItemDto { Kind = "ai-blocked", Priority = 2, Title = $"AI search can't read the site: {string.Join(", ", blocked.Select(b => b.Bot))}", Detail = "robots.txt keeps these out, so their answers cannot use or link the site.", Action = "Allow them in robots.txt." });
-        if (s == "doctordekho" && !ai.LlmsTxt)
-            list.Add(new FixItemDto { Kind = "ai-llms", Priority = 3, Title = "No llms.txt", Detail = $"{Base(s)}/llms.txt answered {ai.LlmsTxtStatus}.", Action = "Deploy the Doctor Dekho build that serves /llms.txt." });
+        if (!ai.LlmsTxt)
+            list.Add(new FixItemDto { Kind = "ai-llms", Priority = 3, Title = "No llms.txt", Detail = $"{Base(s)}/llms.txt answered {ai.LlmsTxtStatus}.", Action = s == "doctordekho" ? "Deploy the Doctor Dekho build that serves /llms.txt." : "Deploy the nexeagle.com build; its llms.txt is in public/llms.txt." });
         var due = ai.Questions.Where(q => q.LastChecked == null || q.LastChecked < _now().AddDays(-14)).ToList();
         if (due.Count > 0)
             list.Add(new FixItemDto { Kind = "ai-check", Priority = 3, Title = $"Ask AI assistants {Math.Min(due.Count, 5)} question(s) people ask", Detail = $"For example \"{due[0].Question}\". Note whether {SiteName(s)} is named or linked.", Action = "Ask Claude to check them, or record what you see in Manage Website → AI search." });

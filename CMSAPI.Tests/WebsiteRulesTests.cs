@@ -83,6 +83,23 @@ public class WebsiteRulesTests
     }
 
     [Fact]
+    public void An_old_doctor_address_that_now_redirects_is_not_a_duplicate()
+    {
+        var stats = new Dictionary<string, PageStat>
+        {
+            ["/doctors/dr-asif-iqbal-neurology-purnea--9b82"] = new() { Impressions = 80, Clicks = 8, Position = 7.6m },
+            ["/doctors/dr-asif-iqbal-neurology-purnea"] = new() { Impressions = 34, Clicks = 1, Position = 31.6m },
+            ["/doctors/dr-b-ent-purnea--77aa"] = new() { Impressions = 40, Clicks = 1, Position = 12m },
+            ["/doctors/dr-b-ent-purnea"] = new() { Impressions = 40, Clicks = 1, Position = 12m },
+        };
+        // Dr B: both addresses are in the sitemap (an unclaimed listing beside the partner page), so still two pages.
+        var sitemap = new List<string> { "/doctors/dr-asif-iqbal-neurology-purnea", "/doctors/dr-b-ent-purnea", "/doctors/dr-b-ent-purnea--77aa" };
+        var fixes = WebsiteRules.Fixes(sitemap, stats, Array.Empty<(Guid, string)>(), Array.Empty<(string, string?)>(), null);
+        var dup = fixes.Single(f => f.Kind == "duplicate-doctor");
+        Assert.Contains("Dr B", dup.Title);
+    }
+
+    [Fact]
     public void The_fix_list_puts_drafts_and_duplicate_doctors_first()
     {
         var stats = new Dictionary<string, PageStat>
