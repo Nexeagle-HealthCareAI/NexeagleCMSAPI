@@ -29,6 +29,10 @@ public class GoogleAccount
     public DateTime? LastOutcomeAt { get; set; }
     public string? LastOutcomeError { get; set; }
     public string? LastReadError { get; set; }
+    // Business profile (44_CMSDatabase_Business_Profiles.sql)
+    public string? BusinessAccountName { get; set; }
+    public string? BusinessLocationName { get; set; }
+    public string? BusinessLocationTitle { get; set; }
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
     public Guid? UpdatedByUserId { get; set; }

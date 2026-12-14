@@ -56,6 +56,10 @@ public class GoogleTests
             Task.FromResult(new List<GscRow> { new() { Key = "hospital software", Clicks = 12, Impressions = 300, Position = 6.2 } });
         public Task<List<GscQueryPageRow>> SearchConsoleDayAsync(GoogleClient c, string site, DateOnly day, int max, CancellationToken ct = default) =>
             Task.FromResult(new List<GscQueryPageRow>());
+        public Task<List<GbpLocation>> BusinessLocationsAsync(GoogleClient c, CancellationToken ct = default) => Task.FromResult(new List<GbpLocation>());
+        public Task<GbpLocation> BusinessLocationAsync(GoogleClient c, string locationName, CancellationToken ct = default) => Task.FromResult(new GbpLocation { Name = locationName });
+        public Task<GbpLocation> UpdateBusinessLocationAsync(GoogleClient c, string locationName, System.Text.Json.Nodes.JsonObject patch, string updateMask, CancellationToken ct = default) =>
+            Task.FromResult(new GbpLocation { Name = locationName });
         public Task<List<KeywordIdea>> KeywordIdeasAsync(GoogleClient c, string customerId, string? loginCustomerId, KeywordIdeaRequest request, CancellationToken ct = default) =>
             Task.FromResult(new List<KeywordIdea>());
         public Task<string?> IngestConversionsAsync(GoogleClient c, ConversionBatch batch, CancellationToken ct = default)

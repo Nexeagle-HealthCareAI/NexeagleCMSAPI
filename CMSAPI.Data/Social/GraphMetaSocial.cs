@@ -575,4 +575,42 @@ public class GraphMetaSocial : IMetaSocial
         var data = answer["data"]?[0];
         return (data?["quota_usage"].Int() ?? 0, data?["config"]?["quota_total"].Int() ?? 50);
     }
+    // ── business profile ─────────────────────────────────────────────────────
+
+    public async Task<MetaPageProfile> PageProfileAsync(SocialCreds c, CancellationToken ct = default)
+    {
+        var token = await PageTokenAsync(c, ct);
+        var page = await CallAsync(Request(HttpMethod.Get, $"{c.PageId}?fields=name,about,description,phone,website,emails,hours,single_line_address,link", token), ct);
+        var profile = new MetaPageProfile
+        {
+            Name = page["name"].Str(), About = page["about"].Str(), Description = page["description"].Str(), Phone = page["phone"].Str(),
+            Website = page["website"].Str(), Email = page["emails"]?.AsArray().Select(e => e.Str()).FirstOrDefault(e => e != null),
+            Address = page["single_line_address"].Str(), Link = page["link"].Str(),
+        };
+        if (page["hours"] is JsonObject hours)
+            foreach (var (k, v) in hours)
+                if (v.Str() is { } t) profile.Hours[k] = t;
+        if (!string.IsNullOrEmpty(c.IgUserId))
+        {
+            try
+            {
+                var ig = await CallAsync(Request(HttpMethod.Get, $"{c.IgUserId}?fields=username,name,biography,website", c.Token), ct);
+                profile.IgUsername = ig["username"].Str();
+                profile.IgName = ig["name"].Str();
+                profile.IgBiography = ig["biography"].Str();
+                profile.IgWebsite = ig["website"].Str();
+            }
+            catch (MetaSocialException) { /* the Page's details still show */ }
+        }
+        return profile;
+    }
+
+    public async Task UpdatePageAsync(SocialCreds c, Dictionary<string, string> fields, CancellationToken ct = default)
+    {
+        if (fields.Count == 0) return;
+        var token = await PageTokenAsync(c, ct);
+        var req = Request(HttpMethod.Post, c.PageId!, token);
+        req.Content = Form(fields.Select(f => (f.Key, f.Value)).ToArray());
+        await CallAsync(req, ct);
+    }
 }

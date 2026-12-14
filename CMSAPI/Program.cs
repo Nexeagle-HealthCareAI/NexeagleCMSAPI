@@ -175,6 +175,7 @@ builder.Services.AddScoped<IWebsiteService, CMSAPI.Data.Website.WebsiteService>(
 builder.Services.AddScoped<IWaWebhookService, CMSAPI.Data.WhatsApp.WaWebhookService>();
 builder.Services.AddScoped<IWaInboxService, CMSAPI.Data.WhatsApp.WaInboxService>();
 builder.Services.AddScoped<IWaAutoService, CMSAPI.Data.WhatsApp.WaAutoService>();
+builder.Services.AddScoped<IBrandProfileService, CMSAPI.Data.Marketing.BrandProfileService>();
 builder.Services.AddScoped<IWaContactService, CMSAPI.Data.WhatsApp.WaContactService>();
 builder.Services.AddScoped<IWaTemplateService, CMSAPI.Data.WhatsApp.WaTemplateService>();
 builder.Services.AddScoped<IWaBroadcastService, CMSAPI.Data.WhatsApp.WaBroadcastService>();

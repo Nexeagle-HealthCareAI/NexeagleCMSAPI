@@ -63,6 +63,8 @@ public class CmsDbContext : DbContext
     public DbSet<WaConnection> WaConnections => Set<WaConnection>();
     public DbSet<WaAutoRulesRow> WaAutoRules => Set<WaAutoRulesRow>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
+    public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
+    public DbSet<BrandChannel> BrandChannels => Set<BrandChannel>();
     public DbSet<SocialAccount> SocialAccounts => Set<SocialAccount>();
     public DbSet<SocialAccountDaily> SocialAccountDaily => Set<SocialAccountDaily>();
     public DbSet<SocialPost> SocialPosts => Set<SocialPost>();
@@ -1081,6 +1083,24 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Reason).HasMaxLength(300);
             e.Property(x => x.ReplyText).HasMaxLength(2000);
             e.Property(x => x.Kinds).HasMaxLength(100);
+        });
+        // Business profiles (44_CMSDatabase_Business_Profiles.sql)
+        b.Entity<BrandProfile>(e =>
+        {
+            e.ToTable("BrandProfiles");
+            e.HasKey(x => x.Brand);
+            e.Property(x => x.Brand).HasMaxLength(30);
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.About).HasMaxLength(139);
+            e.Property(x => x.Description).HasMaxLength(750);
+        });
+        b.Entity<BrandChannel>(e =>
+        {
+            e.ToTable("BrandChannels");
+            e.HasKey(x => new { x.Channel, x.ChannelRef });
+            e.Property(x => x.Channel).HasMaxLength(20);
+            e.Property(x => x.ChannelRef).HasMaxLength(100);
+            e.Property(x => x.Brand).HasMaxLength(30);
         });
         b.Entity<WaSettings>(e =>
         {

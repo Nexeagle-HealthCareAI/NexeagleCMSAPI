@@ -50,6 +50,30 @@ public interface IMetaSocial
     Task<string> PublishInstagramAsync(SocialCreds c, string containerId, CancellationToken ct = default);
     Task<(int Used, int Total)> InstagramPublishingLimitAsync(SocialCreds c, CancellationToken ct = default);
     Task<string?> PermalinkAsync(SocialCreds c, string channel, string metaId, CancellationToken ct = default);
+
+    // Business profile (script 44)
+    /// <summary>The Page's details and its Instagram account's (read only: Meta does not let apps change an Instagram profile).</summary>
+    Task<MetaPageProfile> PageProfileAsync(SocialCreds c, CancellationToken ct = default);
+    /// <summary>POST /{page-id} with these fields (about, description, phone, website, emails, hours), with the Page token.</summary>
+    Task UpdatePageAsync(SocialCreds c, Dictionary<string, string> fields, CancellationToken ct = default);
+}
+
+public class MetaPageProfile
+{
+    public string? Name { get; set; }
+    public string? About { get; set; }
+    public string? Description { get; set; }
+    public string? Phone { get; set; }
+    public string? Website { get; set; }
+    public string? Email { get; set; }
+    public string? Address { get; set; }
+    /// <summary>Meta's hours: mon_1_open → "09:00", mon_1_close → "18:00", …</summary>
+    public Dictionary<string, string> Hours { get; set; } = new();
+    public string? Link { get; set; }
+    public string? IgUsername { get; set; }
+    public string? IgName { get; set; }
+    public string? IgBiography { get; set; }
+    public string? IgWebsite { get; set; }
 }
 
 /// <summary>An account's keys and assets, decrypted for one use. Never logged or returned.</summary>

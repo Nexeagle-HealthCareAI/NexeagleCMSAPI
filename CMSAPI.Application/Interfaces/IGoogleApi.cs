@@ -32,6 +32,31 @@ public interface IGoogleApi
     Task<List<GscQueryPageRow>> SearchConsoleDayAsync(GoogleClient c, string site, DateOnly day, int max, CancellationToken ct = default);
     /// <summary>Keyword Planner ideas (GenerateKeywordIdeas): from seed words or from a website.</summary>
     Task<List<KeywordIdea>> KeywordIdeasAsync(GoogleClient c, string customerId, string? loginCustomerId, KeywordIdeaRequest request, CancellationToken ct = default);
+
+    // Business profile (script 44)
+    /// <summary>Every Business Profile location the signed-in person manages, across their accounts.</summary>
+    Task<List<GbpLocation>> BusinessLocationsAsync(GoogleClient c, CancellationToken ct = default);
+    Task<GbpLocation> BusinessLocationAsync(GoogleClient c, string locationName, CancellationToken ct = default);
+    /// <summary>locations.patch with an updateMask; returns the location as Google has it afterwards.</summary>
+    Task<GbpLocation> UpdateBusinessLocationAsync(GoogleClient c, string locationName, System.Text.Json.Nodes.JsonObject patch, string updateMask, CancellationToken ct = default);
+}
+
+/// <summary>A Business Profile location, as far as the CMS uses it.</summary>
+public class GbpLocation
+{
+    /// <summary>locations/456</summary>
+    public string Name { get; set; } = string.Empty;
+    /// <summary>accounts/123</summary>
+    public string? AccountName { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public List<string> OtherPhones { get; set; } = new();
+    public string? Website { get; set; }
+    public string? Description { get; set; }
+    public string? Address { get; set; }
+    public string? Category { get; set; }
+    public List<CMSAPI.Application.Models.DayHours> Hours { get; set; } = new();
+    public string? MapsUri { get; set; }
 }
 
 /// <summary>What signs a call in: the account's OAuth client and the refresh token from its sign-in.</summary>
