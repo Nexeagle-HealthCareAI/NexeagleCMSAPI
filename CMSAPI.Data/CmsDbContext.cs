@@ -74,6 +74,7 @@ public class CmsDbContext : DbContext
     public DbSet<BrandQuestion> BrandQuestions => Set<BrandQuestion>();
     public DbSet<GoogleReview> GoogleReviews => Set<GoogleReview>();
     public DbSet<DoctorPresence> DoctorPresence => Set<DoctorPresence>();
+    public DbSet<DoctorListing> DoctorListings => Set<DoctorListing>();
     public DbSet<GoogleReviewSettings> GoogleReviewSettings => Set<GoogleReviewSettings>();
     public DbSet<GoogleIndexCheck> GoogleIndexChecks => Set<GoogleIndexCheck>();
     public DbSet<GoogleSitemapRow> GoogleSitemaps => Set<GoogleSitemapRow>();
@@ -1203,6 +1204,7 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Site).HasMaxLength(20);
             e.Property(x => x.Path).HasMaxLength(400);
         });
+        b.Entity<DoctorListing>(e => { e.ToTable("DoctorListings"); e.HasKey(x => new { x.DoctorKey, x.Directory }); });
         b.Entity<SeoSite>(e => { e.ToTable("SeoSites"); e.HasKey(x => x.Site); });
         b.Entity<SeoUptimeCheck>(e => { e.ToTable("SeoUptime"); e.HasKey(x => x.UptimeId); });
         b.Entity<SeoVital>(e => { e.ToTable("SeoVitals"); e.HasKey(x => new { x.Site, x.Path }); e.Property(x => x.Cls).HasPrecision(6, 3); });

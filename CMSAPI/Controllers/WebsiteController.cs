@@ -103,6 +103,10 @@ public class WebsiteController : ControllerBase
     [HttpPost("doctors/{key}/asked")]
     public async Task<IActionResult> DoctorAsked([FromServices] IDoctorPresenceService doctors, string key) => Reply(await doctors.AskedAsync(Actor, key));
 
+    [HttpPut("doctors/{key}/listings/{directory}")]
+    public async Task<IActionResult> DoctorDirectory([FromServices] IDoctorPresenceService doctors, string key, string directory, [FromBody] DoctorListingSave save) =>
+        Reply(await doctors.SaveListingAsync(Actor, key, directory, save, false));
+
     [HttpPost("doctors/refresh")]
     [HasPermission("website.edit")]
     public async Task<IActionResult> DoctorsRefresh([FromServices] IDoctorPresenceService doctors, CancellationToken ct)

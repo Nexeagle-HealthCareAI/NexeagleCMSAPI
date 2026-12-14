@@ -15,7 +15,7 @@ public class WebsiteTools : ICmsToolSet
 {
     private static readonly HashSet<string> Names = new()
     {
-        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "doctor_profiles",
+        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "doctor_profiles", "doctor_listing_record",
     };
 
     private readonly IWebsiteService _website;
@@ -40,7 +40,7 @@ public class WebsiteTools : ICmsToolSet
             Tool("doctor_profiles", "Doctor Dekho doctors' pages", "Each doctor listed on Doctor Dekho, most worth asking first: what their page lacks (photo, fee, timings…), " +
                  "Search showings, whether their own Google listing links to the page, where their badge is shown, and the message (English and Hindi) " +
                  "with their share page for the team to send. Claude does not send it.", true,
-                ("view", E("gaps (pages missing details), nolink (Google listing not linked yet), linked, or all (the default).", "gaps", "nolink", "linked", "all"), false),
+                ("view", E("gaps (pages missing details), nolink (Google listing not linked yet), linked, listings (other sites disagree with Doctor Dekho), or all (the default).", "gaps", "nolink", "linked", "listings", "all"), false),
                 ("search", S("A name, town or speciality."), false)),
             Tool("website_today", "Website: today", "What to work on today for the site: drafts waiting, duplicate doctor pages, pages on page two, pages shown but not clicked, and the best keyword opportunities, with search totals.", true, site),
             Tool("site_coverage", "Local coverage", "Each town and neighbourhood the site serves: doctors listed, speciality and condition pages, Google showings, clicks and position (28 days), what is wrong and what to do. Use it to plan hyperlocal SEO.", true,
@@ -53,6 +53,18 @@ public class WebsiteTools : ICmsToolSet
                 ("url", S("The page address or full URL on Doctor Dekho or nexeagle.com."), true),
                 ("keyword", S("The phrase the page should rank for, e.g. urologist in purnia."), false)),
         };
+        if (Has(u, "website.edit") && _doctors != null)
+            tools.Add(Tool("doctor_listing_record", "Record a doctor's listing elsewhere", "Records what a doctor's listing on Google Maps, JustDial, Practo, Bing Places or Lybrate shows " +
+                "(name, phone, address, link), or that there is none, and returns what disagrees with Doctor Dekho. Record only what the listing actually shows " +
+                "(a page you opened or a search result you saw); never guess, and do not change anything on those sites.", false,
+                ("doctor", S("The doctor's key (the id after \"--\" in the page address), from doctor_profiles."), true),
+                ("site", E("The other site.", ListingRules.Directories.Select(d => d.Id).ToArray()), true),
+                ("listed", B("True when the doctor or clinic has a listing there."), true),
+                ("url", S("The listing's address."), false),
+                ("name", S("The name the listing shows."), false),
+                ("phone", S("The phone number(s) the listing shows."), false),
+                ("address", S("The address the listing shows."), false),
+                ("note", S("Anything worth knowing, e.g. the listing says permanently closed."), false)));
         if (Has(u, "website.edit"))
             tools.Add(Tool("page_text_suggest", "Suggest page text", "Saves new text for a page as a draft beside the live text; nothing changes on the site until a person applies it. " +
                 "Write for people in the town first: name the place as people search it (Purnia, Kishanganj), keep medical statements accurate and cautious, never invent doctors, fees or numbers.", false,
@@ -82,7 +94,7 @@ public class WebsiteTools : ICmsToolSet
     public async Task<BoardToolResult> CallAsync(ConnectedUser u, string name, JsonElement args)
     {
         if (!Has(u, "website.view")) return BoardToolResult.Fail("Your role does not include Manage Website.");
-        if (name == "page_text_suggest" && !Has(u, "website.edit")) return BoardToolResult.Fail("Your role can look at the website but not draft page text.");
+        if (name is "page_text_suggest" or "doctor_listing_record" && !Has(u, "website.edit")) return BoardToolResult.Fail("Your role can look at the website but not change it.");
         try
         {
             switch (name)
@@ -90,6 +102,14 @@ public class WebsiteTools : ICmsToolSet
                 case "doctor_profiles":
                     if (_doctors == null) return BoardToolResult.Fail("Doctor profiles are not available here.");
                     return Doctors(await _doctors.ListAsync(Str(args, "view"), Str(args, "search")));
+                case "doctor_listing_record":
+                    if (_doctors == null) return BoardToolResult.Fail("Doctor profiles are not available here.");
+                    var rec = await _doctors.SaveListingAsync(Actor(u), Need(args, "doctor"), Need(args, "site"), new DoctorListingSave
+                    {
+                        Status = Bool(args, "listed") ? "Listed" : "NotListed", Url = Str(args, "url"), FoundName = Str(args, "name"), FoundPhone = Str(args, "phone"),
+                        FoundAddress = Str(args, "address"), Note = Str(args, "note"),
+                    }, true);
+                    return rec.Ok ? BoardToolResult.Ok(rec.Message ?? "Saved.") : BoardToolResult.Fail(rec.Message ?? "Not saved.");
                 case "website_today": return Today(await _website.TodayAsync(Site(args)));
                 case "site_coverage": return Coverage(await _website.CoverageAsync(Site(args)), Bool(args, "only_problems"));
                 case "fix_list": return Fixes(await _website.FixListAsync(Site(args)));
@@ -201,7 +221,9 @@ public class WebsiteTools : ICmsToolSet
         {
             sb.AppendLine($"- {x.Name} ({x.Specialty ?? "-"}, {x.City ?? "-"}, {x.Kind}): {x.Impressions} showings in 28 days · missing: {(x.Gaps.Count == 0 ? "nothing" : string.Join(", ", x.Gaps))} · " +
                           $"Google listing: {x.ListingStatus}{(x.ListingVisits > 0 ? $" ({x.ListingVisits} visits)" : "")} · badge: {(x.BadgePages.Count == 0 ? "not seen" : string.Join(", ", x.BadgePages))}" +
-                          $"{(x.AskedAt != null ? $" · asked {x.AskedAt:dd MMM} by {x.AskedBy}" : "")} · share page {x.ShareUrl}");
+                          $"{(x.AskedAt != null ? $" · asked {x.AskedAt:dd MMM} by {x.AskedBy}" : "")} · share page {x.ShareUrl} · key {x.Key}" +
+                          $" · page shows: {x.Clinic ?? "-"}, {x.Address ?? "-"}, phone {x.Phone ?? "-"}" +
+                          $" · listings: {string.Join("; ", x.Listings.Select(l => $"{l.Name} {(l.Status == "Unchecked" ? "not checked (search: " + l.SearchUrl + ")" : l.Status + (l.Problems.Count > 0 ? ": " + string.Join(" ", l.Problems) : " (matches)"))}"))}");
         }
         if (d.Items.Count > 0) sb.AppendLine("Message for the first doctor (a person sends it):\n" + d.Items[0].MessageEn);
         return BoardToolResult.Ok(sb.ToString());

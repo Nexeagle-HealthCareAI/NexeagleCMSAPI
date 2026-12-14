@@ -67,4 +67,26 @@ public class DoctorPresence
     public bool Listed { get; set; } = true;
     public DateTime SeenAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+    /// <summary>The clinic name, address, PIN and clinic phone the Doctor Dekho page shows (script 52).</summary>
+    public string? Clinic { get; set; }
+    public string? Address { get; set; }
+    public string? Pincode { get; set; }
+    public string? Phone { get; set; }
+}
+
+/// <summary>A doctor's listing on another site, as a person or Claude saw it (script 52).</summary>
+public class DoctorListing
+{
+    public string DoctorKey { get; set; } = string.Empty;
+    public string Directory { get; set; } = string.Empty;
+    public string Status { get; set; } = "Listed";
+    public string? Url { get; set; }
+    public string? FoundName { get; set; }
+    public string? FoundPhone { get; set; }
+    public string? FoundAddress { get; set; }
+    public string? Problems { get; set; }
+    public string? Note { get; set; }
+    public string CheckedBy { get; set; } = string.Empty;
+    public bool ViaClaude { get; set; }
+    public DateTime CheckedAt { get; set; }
 }

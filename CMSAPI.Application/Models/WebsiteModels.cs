@@ -264,6 +264,42 @@ public class DoctorPresenceDto
     public string? Note { get; set; }
     public string MessageEn { get; set; } = string.Empty;
     public string MessageHi { get; set; } = string.Empty;
+    public string? Clinic { get; set; }
+    public string? Address { get; set; }
+    public string? Phone { get; set; }
+    /// <summary>The doctor's listing on each other site: checked or not, and what disagrees with Doctor Dekho.</summary>
+    public List<DoctorListingDto> Listings { get; set; } = new();
+    public int ListingProblems { get; set; }
+}
+
+public class DoctorListingDto
+{
+    public string Directory { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string Why { get; set; } = string.Empty;
+    public string SearchUrl { get; set; } = string.Empty;
+    /// <summary>Unchecked, Listed or NotListed.</summary>
+    public string Status { get; set; } = "Unchecked";
+    public string? Url { get; set; }
+    public string? FoundName { get; set; }
+    public string? FoundPhone { get; set; }
+    public string? FoundAddress { get; set; }
+    public List<string> Problems { get; set; } = new();
+    public string? Note { get; set; }
+    public string? CheckedBy { get; set; }
+    public bool ViaClaude { get; set; }
+    public DateTime? CheckedAt { get; set; }
+}
+
+public class DoctorListingSave
+{
+    /// <summary>Listed or NotListed.</summary>
+    public string Status { get; set; } = "Listed";
+    public string? Url { get; set; }
+    public string? FoundName { get; set; }
+    public string? FoundPhone { get; set; }
+    public string? FoundAddress { get; set; }
+    public string? Note { get; set; }
 }
 
 public class DoctorPresenceCounts

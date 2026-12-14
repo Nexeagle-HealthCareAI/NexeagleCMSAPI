@@ -59,6 +59,8 @@ public interface IDoctorPresenceService
     Task<DoctorPresenceListDto> ListAsync(string? view, string? search, CancellationToken ct = default);
     Task<WorkResult<DoctorPresenceDto>> SetListingAsync(WebsiteActor actor, string key, DoctorListingRequest request);
     Task<WorkResult<DoctorPresenceDto>> AskedAsync(WebsiteActor actor, string key);
+    /// <summary>Records what a doctor's listing on another site shows (or that there is none), and what disagrees with Doctor Dekho.</summary>
+    Task<WorkResult<DoctorPresenceDto>> SaveListingAsync(WebsiteActor actor, string key, string directory, DoctorListingSave save, bool viaClaude);
     /// <summary>The badge was shown on another site (from the badge itself, no sign-in). True when recorded.</summary>
     Task<bool> BadgeSeenAsync(string slug, string page);
     Task<int> RefreshAsync(CancellationToken ct = default);

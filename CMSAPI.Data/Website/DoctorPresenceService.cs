@@ -36,8 +36,24 @@ public class DoctorPresenceService : IDoctorPresenceService
 
     private static List<string> Gaps(DoctorPresence p) => p.Gaps.Split(',', StringSplitOptions.RemoveEmptyEntries).ToList();
 
-    private static DoctorPresenceDto Dto(DoctorPresence p)
+    private static List<DoctorListingDto> Listings(DoctorPresence p, IEnumerable<DoctorListing> rows) =>
+        ListingRules.Directories.Select(d =>
+        {
+            var r = rows.FirstOrDefault(x => x.DoctorKey == p.DoctorKey && x.Directory == d.Id);
+            return new DoctorListingDto
+            {
+                Directory = d.Id, Name = d.Name, Why = d.Why, SearchUrl = ListingRules.SearchUrl(d.Id, p.Name, p.Clinic, p.City),
+                Status = r?.Status ?? "Unchecked", Url = r?.Url, FoundName = r?.FoundName, FoundPhone = r?.FoundPhone, FoundAddress = r?.FoundAddress,
+                Problems = (r?.Problems ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries).ToList(), Note = r?.Note,
+                CheckedBy = r?.CheckedBy, ViaClaude = r?.ViaClaude ?? false, CheckedAt = r?.CheckedAt,
+            };
+        }).ToList();
+
+    private static DoctorPresenceDto Dto(DoctorPresence p) => Dto(p, Array.Empty<DoctorListing>());
+
+    private static DoctorPresenceDto Dto(DoctorPresence p, IEnumerable<DoctorListing> listingRows)
     {
+        var listings = Listings(p, listingRows);
         var gaps = Gaps(p);
         var share = $"{Base}/doctors/{p.Slug}/share";
         return new DoctorPresenceDto
@@ -49,18 +65,24 @@ public class DoctorPresenceService : IDoctorPresenceService
             AskedAt = p.AskedAt, AskedBy = p.AskedByName, Note = p.Note,
             MessageEn = DoctorPresenceRules.Message(p.Name, share, gaps, false),
             MessageHi = DoctorPresenceRules.Message(p.Name, share, gaps, true),
+            Clinic = p.Clinic, Address = p.Address, Phone = p.Phone, Listings = listings, ListingProblems = listings.Sum(l => l.Problems.Count),
         };
     }
+
+    private async Task<DoctorPresenceDto> FullAsync(DoctorPresence p) =>
+        Dto(p, await _db.DoctorListings.AsNoTracking().Where(l => l.DoctorKey == p.DoctorKey).ToListAsync());
 
     public async Task<DoctorPresenceListDto> ListAsync(string? view, string? search, CancellationToken ct = default)
     {
         var all = await _db.DoctorPresence.AsNoTracking().Where(p => p.Listed).ToListAsync(ct);
+        var listed = await _db.DoctorListings.AsNoTracking().ToListAsync(ct);
         IEnumerable<DoctorPresence> rows = all;
         rows = view switch
         {
             "gaps" => rows.Where(p => p.Gaps.Length > 0),
             "nolink" => rows.Where(p => p.ListingStatus is "Unknown" or "Asked"),
             "linked" => rows.Where(p => p.ListingStatus == "Linked" || p.BadgePages != null),
+            "listings" => rows.Where(p => listed.Any(l => l.DoctorKey == p.DoctorKey && l.Problems != null)),
             _ => rows,
         };
         if (!string.IsNullOrWhiteSpace(search))
@@ -70,7 +92,7 @@ public class DoctorPresenceService : IDoctorPresenceService
                                    || (p.Specialty ?? "").Contains(s, StringComparison.OrdinalIgnoreCase));
         }
         var list = rows.OrderByDescending(p => DoctorPresenceRules.Priority(p.Impressions, Gaps(p).Count, p.ListingStatus, p.BadgePages != null))
-            .ThenBy(p => p.Name).Take(300).Select(Dto).ToList();
+            .ThenBy(p => p.Name).Take(300).Select(p => Dto(p, listed)).ToList();
         return new DoctorPresenceListDto
         {
             Items = list,
@@ -95,7 +117,37 @@ public class DoctorPresenceService : IDoctorPresenceService
         if (request.Status == "Asked" && p.AskedAt == null) { p.AskedAt = _now(); p.AskedByName = actor.Name; }
         p.UpdatedAt = _now();
         await _db.SaveChangesAsync();
-        return WorkResult<DoctorPresenceDto>.Success(Dto(p), "Saved.");
+        return WorkResult<DoctorPresenceDto>.Success(await FullAsync(p), "Saved.");
+    }
+
+    public async Task<WorkResult<DoctorPresenceDto>> SaveListingAsync(WebsiteActor actor, string key, string directory, DoctorListingSave save, bool viaClaude)
+    {
+        if (!actor.CanEdit) return WorkResult<DoctorPresenceDto>.Fail(403, "This needs \"Edit page text\" in Manage Website.");
+        var dir = (directory ?? string.Empty).Trim().ToLowerInvariant();
+        if (!ListingRules.Valid(dir)) return WorkResult<DoctorPresenceDto>.Fail(400, "Choose the site: " + string.Join(", ", ListingRules.Directories.Select(d => d.Id)) + ".");
+        if (save.Status is not ("Listed" or "NotListed")) return WorkResult<DoctorPresenceDto>.Fail(400, "Say whether the doctor is listed there.");
+        static string? C(string? v, int max) => string.IsNullOrWhiteSpace(v) ? null : v.Trim().Length <= max ? v.Trim() : v.Trim()[..max];
+        var url = C(save.Url, 500);
+        if (url != null && !(Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme is "https" or "http"))
+            return WorkResult<DoctorPresenceDto>.Fail(400, "The listing's address must start with https://.");
+        var p = await _db.DoctorPresence.FirstOrDefaultAsync(x => x.DoctorKey == key);
+        if (p == null) return WorkResult<DoctorPresenceDto>.Fail(404, "This doctor is not in the list.");
+        var row = await _db.DoctorListings.FirstOrDefaultAsync(x => x.DoctorKey == key && x.Directory == dir);
+        if (row == null) { row = new DoctorListing { DoctorKey = key, Directory = dir }; _db.DoctorListings.Add(row); }
+        row.Status = save.Status;
+        row.Url = save.Status == "Listed" ? url : null;
+        row.FoundName = save.Status == "Listed" ? C(save.FoundName, 200) : null;
+        row.FoundPhone = save.Status == "Listed" ? C(save.FoundPhone, 60) : null;
+        row.FoundAddress = save.Status == "Listed" ? C(save.FoundAddress, 400) : null;
+        row.Note = C(save.Note, 500);
+        var name = ListingRules.Directories.First(d => d.Id == dir).Name;
+        var problems = save.Status == "Listed"
+            ? ListingRules.Compare(name, p.Name, p.Clinic, p.Address, p.Pincode, p.City, p.Phone, row.FoundName, row.FoundPhone, row.FoundAddress)
+            : dir == "google" ? new List<string> { "Not on Google Maps: the clinic can add itself at business.google.com, or the team can suggest it in Google Maps." } : new List<string>();
+        row.Problems = problems.Count == 0 ? null : string.Join("\n", problems);
+        row.CheckedBy = actor.Name; row.ViaClaude = viaClaude; row.CheckedAt = _now();
+        await _db.SaveChangesAsync();
+        return WorkResult<DoctorPresenceDto>.Success(await FullAsync(p), problems.Count == 0 ? "Saved: it matches Doctor Dekho." : "Saved. " + string.Join(" ", problems));
     }
 
     public async Task<WorkResult<DoctorPresenceDto>> AskedAsync(WebsiteActor actor, string key)
@@ -108,7 +160,7 @@ public class DoctorPresenceService : IDoctorPresenceService
         if (p.ListingStatus == "Unknown") p.ListingStatus = "Asked";
         p.UpdatedAt = _now();
         await _db.SaveChangesAsync();
-        return WorkResult<DoctorPresenceDto>.Success(Dto(p), "Marked as asked.");
+        return WorkResult<DoctorPresenceDto>.Success(await FullAsync(p), "Marked as asked.");
     }
 
     public async Task<bool> BadgeSeenAsync(string slug, string page)
@@ -163,6 +215,7 @@ public class DoctorPresenceService : IDoctorPresenceService
             p.Specialty = d.Specialty;
             p.City = d.City;
             p.Gaps = string.Join(",", d.Gaps);
+            p.Clinic = d.Clinic; p.Address = d.Address; p.Pincode = d.Pincode; p.Phone = d.Phone;
             pages.TryGetValue(key, out var st);
             p.Impressions = st.Impressions;
             p.Clicks = st.Clicks;

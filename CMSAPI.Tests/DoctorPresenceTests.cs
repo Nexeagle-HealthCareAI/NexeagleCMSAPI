@@ -50,4 +50,28 @@ public class DoctorPresenceTests
         Assert.Equal(10, many!.Split('\n').Length);
         Assert.True(DoctorPresenceRules.Priority(500, 2, "Unknown", false) > DoctorPresenceRules.Priority(10, 2, "Linked", true));
     }
+
+    [Fact]
+    public void Other_listings_are_compared_with_Doctor_Dekho_in_plain_words()
+    {
+        Assert.True(ListingRules.SameName("Dr. A. Kumar", "A Kumar (example)") || ListingRules.SameName("Dr. A. Kumar", "A Kumar"));
+        Assert.True(ListingRules.SameName("Example Clinic Purnia", "Example Clinic"));
+        Assert.False(ListingRules.SameName("Sunrise Hospital", "Dr R Singh"));
+        Assert.Equal("9000000001", ListingRules.Phone10("+91 90000 00001"));
+        Assert.Equal(new[] { "9000000001", "9000000002" }, ListingRules.Phones("09000000001, +91-90000-00002"));
+
+        var same = ListingRules.Compare("JustDial", "Dr A Kumar", "Example Clinic", "Line Bazar, Purnea 854301", "854301", "Purnea", "+91 90000 00001",
+            "Example Clinic", "090000 00001", "Line Bazar, Purnia, Bihar 854301");
+        Assert.Empty(same);
+        var differs = ListingRules.Compare("JustDial", "Dr A Kumar", "Example Clinic", "Line Bazar, Purnea 854301", "854301", "Purnea", "+91 90000 00001",
+            "Sunrise Hospital", "90000 00009", "Katihar 854105");
+        Assert.Contains(differs, p => p.StartsWith("Name differs"));
+        Assert.Contains(differs, p => p.StartsWith("Phone differs: JustDial shows 9000000009, Doctor Dekho 9000000001"));
+        Assert.Contains(differs, p => p.StartsWith("PIN code differs"));
+        Assert.Contains("Confirm it with the clinic", ListingRules.Compare("Practo", "Dr B", null, null, null, "Araria", null, null, "9000000003", null).Single());
+
+        Assert.StartsWith("https://www.google.com/maps/search/?api=1&query=", ListingRules.SearchUrl("google", "Dr A Kumar", "Example Clinic", "Purnea"));
+        Assert.Contains("site%3Ajustdial.com", ListingRules.SearchUrl("justdial", "Dr A Kumar", null, "Purnea"));
+        Assert.False(ListingRules.Valid("facebook"));
+    }
 }

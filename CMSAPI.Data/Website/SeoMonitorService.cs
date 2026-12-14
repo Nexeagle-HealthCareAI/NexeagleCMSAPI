@@ -562,6 +562,17 @@ public class SeoMonitorService : ISeoMonitorService
             var gaps = await _db.DoctorPresence.AsNoTracking().Where(p => p.Gaps != "").OrderByDescending(p => p.Impressions).Take(3).ToListAsync(ct);
             if (gaps.Count > 0)
                 list.Add(new FixItemDto { Kind = "doctor-gaps", Priority = 3, Impressions = gaps.Sum(g => (long)g.Impressions), Title = $"Doctor pages missing details, starting with {gaps[0].Name}", Detail = $"{gaps[0].Name}: no {string.Join(", ", gaps[0].Gaps.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(g => DoctorPresenceRules.GapLabels.TryGetValue(g, out var l) ? l.ToLowerInvariant() : g))}.", Action = "Send the doctor the message from Manage Website → Doctors." });
+            var listings = await _db.DoctorListings.AsNoTracking().ToListAsync(ct);
+            var doctors = await _db.DoctorPresence.AsNoTracking().Where(p => p.Listed).OrderByDescending(p => p.Impressions).Take(200).ToListAsync(ct);
+            var wrong = doctors.Where(d => listings.Any(l => l.DoctorKey == d.DoctorKey && l.Problems != null)).ToList();
+            if (wrong.Count > 0)
+                list.Add(new FixItemDto { Kind = "listing-wrong", Priority = 2, Impressions = wrong.Sum(d => (long)d.Impressions), Title = $"{wrong.Count} doctor(s) listed differently on other sites, starting with {wrong[0].Name}",
+                    Detail = listings.First(l => l.DoctorKey == wrong[0].DoctorKey && l.Problems != null).Problems!.Split('\n')[0],
+                    Action = "Ask the clinic which is right; fix Doctor Dekho in 1HMS, or the other listing through its owner." });
+            var notChecked = doctors.Where(d => d.Impressions > 0 && !listings.Any(l => l.DoctorKey == d.DoctorKey && l.Directory == "google")).Take(5).ToList();
+            if (notChecked.Count > 0)
+                list.Add(new FixItemDto { Kind = "listing-check", Priority = 3, Impressions = notChecked.Sum(d => (long)d.Impressions), Title = $"Check {notChecked.Count} busy doctor(s) on Google Maps and JustDial, starting with {notChecked[0].Name}",
+                    Detail = "Name, address and phone should read the same everywhere; search engines trust a clinic more when they do.", Action = "Manage Website → Doctors → Listings, or ask Claude to check them." });
             var unnamed = (await ConditionNamesAsync(ct)).Where(c => !c.BuiltIn && c.Hindi == null && c.Impressions > 0).ToList();
             if (unnamed.Count > 0)
                 list.Add(new FixItemDto { Kind = "condition-names", Priority = 3, Impressions = unnamed.Sum(c => c.Impressions), Title = $"{unnamed.Count} condition(s) have no Hindi pages yet", Detail = $"Starting with {unnamed[0].Name}: add its Hindi and Hinglish names and the Hindi pages follow.", Action = "Manage Website → Hindi names (or ask Claude to suggest them)." });
