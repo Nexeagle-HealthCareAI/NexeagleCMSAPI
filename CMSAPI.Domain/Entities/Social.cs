@@ -138,6 +138,11 @@ public class SocialComment
     public DateTime? PrivateReplyAt { get; set; }
     public Guid? AssignedUserId { get; set; }
     public DateTime CreatedAt { get; set; }
+    // Enquiries (45_CMSDatabase_Social_Enquiries.sql)
+    public DateTime? AutoCheckedAt { get; set; }
+    public bool NeedsPerson { get; set; }
+    public string? NeedsPersonReason { get; set; }
+    public bool NeedsPersonUrgent { get; set; }
 }
 
 public class SocialContact
@@ -156,6 +161,14 @@ public class SocialContact
     public Guid? AssignedUserId { get; set; }
     public Guid? LeadId { get; set; }
     public DateTime CreatedAt { get; set; }
+    // Enquiries (45_CMSDatabase_Social_Enquiries.sql)
+    public string? Stage { get; set; }
+    public DateTime? StageAt { get; set; }
+    public bool NeedsPerson { get; set; }
+    public string? NeedsPersonReason { get; set; }
+    public bool NeedsPersonUrgent { get; set; }
+    public DateTime? NeedsPersonAt { get; set; }
+    public DateTime? FollowUpSentAt { get; set; }
 }
 
 public class SocialMessage
@@ -170,6 +183,25 @@ public class SocialMessage
     public string? Error { get; set; }
     public bool HumanAgent { get; set; }
     public Guid? SentByUserId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public bool IsAuto { get; set; }
+    public DateTime? AutoCheckedAt { get; set; }
+}
+
+/// <summary>Everything the Facebook and Instagram auto-replies did, or chose not to do, and why.</summary>
+public class SocialAutoLog
+{
+    public Guid LogId { get; set; }
+    public Guid AccountId { get; set; }
+    public string Channel { get; set; } = string.Empty;
+    public Guid? ContactId { get; set; }
+    public Guid? CommentId { get; set; }
+    public string? Who { get; set; }
+    public string Intent { get; set; } = "other";
+    public string Action { get; set; } = "Skipped";
+    public string? Reason { get; set; }
+    public string? ReplyText { get; set; }
+    public string? Kinds { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 

@@ -89,6 +89,8 @@ public static class ClaudeConnectRules
         if (permissions.Contains("marketing.view")) areas.Add("Sales leads (read only)");
         if (permissions.Contains("whatsapp.view"))
             areas.Add(permissions.Contains("whatsapp.reply") ? "WhatsApp enquiries (stages, set answers) and broadcasts" : "WhatsApp enquiries and broadcasts (read only)");
+        if (permissions.Contains("social.view"))
+            areas.Add(permissions.Contains("social.reply") ? "Facebook & Instagram enquiries (stages, set answers)" : "Facebook & Instagram enquiries (read only)");
         if (permissions.Contains("website.view")) areas.Add(permissions.Contains("website.edit") ? "Manage Website (coverage, fix list, page text drafts)" : "Manage Website (read only)");
         return areas;
     }
@@ -132,6 +134,13 @@ public static class ClaudeConnectRules
             can.Add("See WhatsApp enquiries, which chats wait for a person, what the auto-replies did, and broadcasts");
             if (permissions.Contains("whatsapp.reply"))
                 can.Add("Move an enquiry to its stage, mark a chat handled, and send one of the team's set texts (welcome, timings, address, booking, follow-up) inside WhatsApp's 24-hour window");
+        }
+        if (permissions.Contains("social.view"))
+        {
+            can.Add("See Facebook & Instagram enquiries: messages, comments and form leads waiting for a person, and what the auto-replies did");
+            if (permissions.Contains("social.reply"))
+                can.Add("Move a message thread to its stage, mark a thread or comment handled, and send one of the team's set texts in a Messenger or Instagram thread inside Meta's 24-hour window");
+            never.Add("Post or reply publicly on Facebook or Instagram");
         }
         if (permissions.Contains("website.view"))
         {

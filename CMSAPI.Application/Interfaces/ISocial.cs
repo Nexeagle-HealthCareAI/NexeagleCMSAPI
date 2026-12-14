@@ -87,3 +87,26 @@ public interface ISocialSyncService
     /// <summary>Everything due for one account. `full` reads every past post (first connection).</summary>
     Task SyncAccountAsync(Guid accountId, bool full, CancellationToken ct);
 }
+
+/// <summary>
+/// Facebook & Instagram enquiries and auto-replies, the same way as WhatsApp: message threads, comments and lead
+/// forms in one list; Messenger and Instagram messages answered with the team's set texts within the rules; a
+/// comment asking for timings, the address or booking answered by one private message. Nothing is posted publicly.
+/// Reading needs social.view; stages, "handled" and set answers social.reply; the switches social.connect or
+/// whatsapp.settings.
+/// </summary>
+public interface ISocialAutoService
+{
+    /// <summary>view: person (waiting for a person, urgent first, then forms to call) / new / talking / forms / all.</summary>
+    Task<WorkResult<SocialEnquiriesDto>> EnquiriesAsync(SocialActor actor, Guid? accountId, string? view);
+    Task<SocialEnquiryCounts> CountsAsync();
+    Task<WorkResult<SocialConversationDto>> SetStageAsync(SocialActor actor, Guid contactId, string stage);
+    /// <summary>kind: dm or comment.</summary>
+    Task<WorkResult<bool>> HandledAsync(SocialActor actor, string kind, Guid id);
+    /// <summary>One of the team's set texts in a Messenger or Instagram thread, inside the 24-hour window.</summary>
+    Task<WorkResult<SocialMessageDto>> SendSetAnswerAsync(SocialActor actor, Guid contactId, string kind);
+    Task<WorkResult<SocialAutoSwitch>> SwitchAsync(SocialActor actor, bool canSwitch, SocialAutoSwitch request);
+    Task<WorkResult<List<SocialAutoLogDto>>> LogAsync(Guid? contactId, int take);
+    /// <summary>Reads new messages and comments, sends due follow-ups. Called by the worker.</summary>
+    Task<int> RunAsync(CancellationToken ct);
+}

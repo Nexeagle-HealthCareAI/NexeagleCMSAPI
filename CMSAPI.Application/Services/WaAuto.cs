@@ -115,6 +115,8 @@ public static class WaAuto
         public string? Because { get; init; }
         /// <summary>For "ask": the message says more than the question (a long message): answer it, and a person reads the rest.</summary>
         public bool AlsoMore { get; init; }
+        /// <summary>The text has a question mark, or starts like a question.</summary>
+        public bool Question { get; init; }
     }
 
     public static Reading Read(string? type, string? text)
@@ -148,8 +150,11 @@ public static class WaAuto
         // Only short messages are "just thanks" or "just hello"; anything longer is a question for a person.
         if (words <= 4 && ThanksRx.IsMatch(t) && !t.Contains('?')) return new Reading { Intent = "thanks" };
         if (words <= 5 && GreetingRx.IsMatch(t) && !t.Contains('?')) return new Reading { Intent = "greeting" };
-        return new Reading { Intent = "other", Because = "A question the rules do not cover" };
+        return new Reading { Intent = "other", Because = "A question the rules do not cover", Question = QuestionRx.IsMatch(t) };
     }
+
+    private static readonly Regex QuestionRx = new(@"\?|^(how|what|when|where|which|who|why|can|do|does|is|are|kya|kaise|kab|kahan|kitna|kaun)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly string[] Priority = { "stop", "emergency", "medical", "complaint", "price", "media", "other", "ask", "greeting", "thanks" };
 
@@ -337,6 +342,49 @@ public static class WaAuto
             Add("handover");
         }
         return Hand(r.Because ?? "A question the rules do not cover", false, quiet == null ? Joined() : null, kinds);
+    }
+
+    /// <summary>
+    /// A comment on a Facebook or Instagram post. Nothing is ever posted publicly by the CMS. A comment that asks for
+    /// timings, the address or how to book can get one private message with the team's text (Meta allows one per
+    /// comment, within 7 days); medical, price and complaint comments, emergencies and other questions wait for a
+    /// person; praise, thanks and emoji need nothing.
+    /// </summary>
+    public static Decision DecideComment(Reading r, Texts texts, bool repliesOn, bool canPrivateReply, bool fresh)
+    {
+        switch (r.Intent)
+        {
+            case "stop":
+            case "thanks":
+            case "greeting":
+                return new Decision { Action = "None" };
+            case "emergency":
+            case "medical":
+            case "complaint":
+            case "price":
+                return Hand(Cut(r.Because), r.Intent == "emergency", null, new List<string>());
+            case "media":
+                return new Decision { Action = "None" };
+            case "ask":
+            {
+                var ready = r.Asks.Where(k => texts.For(k) != null).ToList();
+                if (!repliesOn || !canPrivateReply || !fresh || ready.Count == 0)
+                {
+                    var why = ready.Count < r.Asks.Count
+                        ? $"Asked about {string.Join(" and ", r.Asks.Select(KindName))} in a comment; no answer is set for it."
+                        : $"Asked about {string.Join(" and ", r.Asks.Select(KindName))} in a comment.";
+                    return Hand(why, false, null, new List<string>());
+                }
+                var reply = string.Join("\n\n", ready.Select(k => texts.For(k)!));
+                return ready.Count < r.Asks.Count || r.AlsoMore
+                    ? Hand($"Asked about {string.Join(" and ", r.Asks.Select(KindName))} in a comment: answered what is set by private message, a person should read the rest.", false, reply, ready)
+                    : new Decision { Action = "Replied", Reply = reply, Kinds = ready, Reason = Cut(r.Because) + " (private message)" };
+            }
+            default:
+                return r.Question
+                    ? Hand("A question on a post", false, null, new List<string>())
+                    : new Decision { Action = "None" };
+        }
     }
 
     /// <summary>

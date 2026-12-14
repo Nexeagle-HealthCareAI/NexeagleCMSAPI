@@ -192,6 +192,10 @@ public class WaAutoRulesRow
     public string? FollowUpText { get; set; }
     public int FollowUpAfterHours { get; set; } = 4;
     public int MaxPerDay { get; set; } = 3;
+    // Facebook & Instagram (45_CMSDatabase_Social_Enquiries.sql): the same texts, their own switches.
+    public bool SocialIsOn { get; set; }
+    public DateTime? SocialOnSince { get; set; }
+    public bool CommentRepliesOn { get; set; }
     public Guid? UpdatedByUserId { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

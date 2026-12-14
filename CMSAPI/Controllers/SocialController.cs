@@ -258,6 +258,42 @@ public class SocialController : ControllerBase
     [HttpPost("inbox/comments/{commentId:guid}/lead")]
     public async Task<IActionResult> LeadFromComment(Guid commentId, [FromBody] SocialMakeLead request) => Reply(await _leads.FromCommentAsync(Actor, commentId, request));
 
+    // ── enquiries and auto-replies (45_CMSDatabase_Social_Enquiries.sql) ──────
+
+    /// <summary>view: person (waiting for a person, forms to call) / new / talking / converted / closed / forms / all.</summary>
+    [HttpGet("enquiries")]
+    public async Task<IActionResult> Enquiries([FromServices] ISocialAutoService auto, [FromQuery] Guid? accountId, [FromQuery] string? view)
+    {
+        var r = await auto.EnquiriesAsync(Actor, accountId, view);
+        if (r.Ok) r.Data!.CanSwitch = Has("social.connect") || Has("whatsapp.settings");
+        return Reply(r);
+    }
+
+    [HttpGet("enquiries/counts")]
+    public async Task<IActionResult> EnquiryCounts([FromServices] ISocialAutoService auto) => Data(await auto.CountsAsync());
+
+    [HttpPut("inbox/dm/{contactId:guid}/stage")]
+    public async Task<IActionResult> Stage([FromServices] ISocialAutoService auto, Guid contactId, [FromBody] SocialStageRequest request) =>
+        Reply(await auto.SetStageAsync(Actor, contactId, request.Stage));
+
+    [HttpPost("inbox/dm/{contactId:guid}/handled")]
+    public async Task<IActionResult> DmHandled([FromServices] ISocialAutoService auto, Guid contactId) => Reply(await auto.HandledAsync(Actor, "dm", contactId));
+
+    [HttpPost("inbox/comments/{commentId:guid}/handled")]
+    public async Task<IActionResult> CommentHandled([FromServices] ISocialAutoService auto, Guid commentId) => Reply(await auto.HandledAsync(Actor, "comment", commentId));
+
+    [HttpPost("inbox/dm/{contactId:guid}/set-answer")]
+    public async Task<IActionResult> SetAnswer([FromServices] ISocialAutoService auto, Guid contactId, [FromBody] SocialSetAnswerRequest request) =>
+        Reply(await auto.SendSetAnswerAsync(Actor, contactId, request.Kind));
+
+    [HttpPut("auto")]
+    public async Task<IActionResult> AutoSwitch([FromServices] ISocialAutoService auto, [FromBody] SocialAutoSwitch request) =>
+        Reply(await auto.SwitchAsync(Actor, Has("social.connect") || Has("whatsapp.settings"), request));
+
+    [HttpGet("auto/log")]
+    public async Task<IActionResult> AutoLog([FromServices] ISocialAutoService auto, [FromQuery] Guid? contactId, [FromQuery] int take = 50) =>
+        Reply(await auto.LogAsync(contactId, take));
+
     // ── leads and ads ───────────────────────────────────────────────────────
 
     [HttpGet("leads")]

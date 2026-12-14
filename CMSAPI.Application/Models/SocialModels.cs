@@ -289,6 +289,12 @@ public class SocialConversationDto
     /// <summary>A human agent may still reply until then (7 days after their last message).</summary>
     public DateTime? HumanAgentUntil { get; set; }
     public Guid? LeadId { get; set; }
+    /// <summary>Enquiry stage of a message thread: New / Talking / Converted / Closed.</summary>
+    public string? Stage { get; set; }
+    /// <summary>Waits for a person (medical, price, complaint, emergency, a question no rule covers).</summary>
+    public bool NeedsPerson { get; set; }
+    public string? NeedsPersonReason { get; set; }
+    public bool NeedsPersonUrgent { get; set; }
 }
 
 public class SocialConversationQuery
@@ -312,6 +318,8 @@ public class SocialMessageDto
     public string Status { get; set; } = string.Empty;
     public string? Error { get; set; }
     public string? SentBy { get; set; }
+    /// <summary>Sent by the auto-replies.</summary>
+    public bool IsAuto { get; set; }
     public bool HumanAgent { get; set; }
     public DateTime CreatedAt { get; set; }
 }
@@ -474,3 +482,73 @@ public class SocialAdsDto
     public List<SocialAdRowDto> Rows { get; set; } = new();
     public DateTime? SyncedAt { get; set; }
 }
+
+// ── Enquiries and auto-replies (45_CMSDatabase_Social_Enquiries.sql) ────────
+
+/// <summary>One enquiry: a message thread ("dm"), a comment, or a lead form ("form").</summary>
+public class SocialEnquiryDto
+{
+    public string Kind { get; set; } = "dm";
+    public Guid Id { get; set; }
+    public Guid AccountId { get; set; }
+    /// <summary>messenger / instagram for messages; facebook / instagram for comments; the platform for forms.</summary>
+    public string Channel { get; set; } = string.Empty;
+    public string Who { get; set; } = string.Empty;
+    public string? Handle { get; set; }
+    public string? Phone { get; set; }
+    /// <summary>What they wrote last (a form: the form's name).</summary>
+    public string? Text { get; set; }
+    public DateTime At { get; set; }
+    public string? Stage { get; set; }
+    public bool NeedsPerson { get; set; }
+    public string? Reason { get; set; }
+    public bool Urgent { get; set; }
+    /// <summary>Messages: when the 24-hour window closes. Null when closed.</summary>
+    public DateTime? WindowClosesAt { get; set; }
+    public Guid? LeadId { get; set; }
+    public string? PostPermalink { get; set; }
+}
+
+public class SocialEnquiryCounts
+{
+    public int NeedsPerson { get; set; }
+    public int Urgent { get; set; }
+    /// <summary>Form leads still New in the CRM from the last 7 days: to call.</summary>
+    public int ToCall { get; set; }
+    public int New { get; set; }
+    public int Talking { get; set; }
+}
+
+public class SocialEnquiriesDto
+{
+    public SocialEnquiryCounts Counts { get; set; } = new();
+    public List<SocialEnquiryDto> Items { get; set; } = new();
+    public bool AutoOn { get; set; }
+    public bool CommentRepliesOn { get; set; }
+    /// <summary>The set texts that are written (in WhatsApp → Auto-replies).</summary>
+    public List<string> Ready { get; set; } = new();
+    public bool CanSwitch { get; set; }
+}
+
+public class SocialAutoSwitch
+{
+    public bool AutoOn { get; set; }
+    public bool CommentRepliesOn { get; set; }
+}
+
+public class SocialAutoLogDto
+{
+    public Guid LogId { get; set; }
+    public string Channel { get; set; } = string.Empty;
+    public Guid? ContactId { get; set; }
+    public Guid? CommentId { get; set; }
+    public string Who { get; set; } = string.Empty;
+    public string Intent { get; set; } = string.Empty;
+    public string Action { get; set; } = string.Empty;
+    public string? Reason { get; set; }
+    public string? ReplyText { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
+
+public class SocialStageRequest { public string Stage { get; set; } = string.Empty; }
+public class SocialSetAnswerRequest { public string Kind { get; set; } = string.Empty; }

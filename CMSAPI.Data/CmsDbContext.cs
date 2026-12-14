@@ -74,6 +74,7 @@ public class CmsDbContext : DbContext
     public DbSet<SocialComment> SocialComments => Set<SocialComment>();
     public DbSet<SocialContact> SocialContacts => Set<SocialContact>();
     public DbSet<SocialMessage> SocialMessages => Set<SocialMessage>();
+    public DbSet<SocialAutoLog> SocialAutoLogs => Set<SocialAutoLog>();
     public DbSet<SocialNote> SocialNotes => Set<SocialNote>();
     public DbSet<SocialLead> SocialLeads => Set<SocialLead>();
     public DbSet<SocialLeadForm> SocialLeadForms => Set<SocialLeadForm>();
@@ -1085,6 +1086,17 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Kinds).HasMaxLength(100);
         });
         // Business profiles (44_CMSDatabase_Business_Profiles.sql)
+        b.Entity<SocialAutoLog>(e =>
+        {
+            e.ToTable("SocialAutoLog");
+            e.HasKey(x => x.LogId);
+            e.Property(x => x.LogId).ValueGeneratedNever();
+            e.Property(x => x.Channel).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Intent).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Action).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Reason).HasMaxLength(300);
+            e.Property(x => x.ReplyText).HasMaxLength(2000);
+        });
         b.Entity<BrandProfile>(e =>
         {
             e.ToTable("BrandProfiles");
