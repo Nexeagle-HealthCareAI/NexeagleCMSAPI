@@ -118,6 +118,7 @@ public class SeoProgressService : ISeoProgressService
                 var snap = snaps.Where(r => r.Day >= w.From && r.Day <= w.To.AddDays(3)).OrderByDescending(r => r.Day).FirstOrDefault();
                 w.PagesInGoogle = snap?.PagesInGoogle;
                 w.HealthProblems = snap?.HealthProblems;
+                w.HealthDay = snap?.Day;
             }
         }
         dto.Headline = ProgressRules.Headline(dto.Weeks, towns);
