@@ -281,6 +281,8 @@ public class ProgressWeekDto
     /// <summary>From that week's last health snapshot; null before snapshots began or without Search Console.</summary>
     public int? PagesInGoogle { get; set; }
     public int? HealthProblems { get; set; }
+    /// <summary>The day that snapshot was saved, which can be a few days after the week ends.</summary>
+    public DateOnly? HealthDay { get; set; }
 }
 
 public class ProgressHeadlineDto
