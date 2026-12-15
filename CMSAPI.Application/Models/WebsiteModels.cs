@@ -330,3 +330,74 @@ public class BadgeSeenRequest
     public string? Slug { get; set; }
     public string? Page { get; set; }
 }
+
+/// <summary>A place on Google as Google gives it now: shown to the team while calling, never stored (script 53).</summary>
+public class GooglePlaceNowDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string? Address { get; set; }
+    public string? Phone { get; set; }
+    public string? MapsUrl { get; set; }
+    public string? Website { get; set; }
+    public List<string> Hours { get; set; } = new();
+    public bool ClosedForGood { get; set; }
+}
+
+public class GoogleDoctorLeadDto
+{
+    public string PlaceId { get; set; } = string.Empty;
+    public string Town { get; set; } = string.Empty;
+    public string Speciality { get; set; } = string.Empty;
+    public string Status { get; set; } = "ToCall";
+    public string StatusLabel { get; set; } = string.Empty;
+    public string? Note { get; set; }
+    public int DoctorsAdded { get; set; }
+    public string? UpdatedByName { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public DateTime FoundAt { get; set; }
+    /// <summary>Null when Google could not be read just now.</summary>
+    public GooglePlaceNowDto? Google { get; set; }
+}
+
+public class GoogleDoctorTownDto
+{
+    public string Key { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public int Found { get; set; }
+    public int ToCall { get; set; }
+    public int Added { get; set; }
+    public int DoctorsAdded { get; set; }
+}
+
+public class GoogleDoctorLeadsDto
+{
+    /// <summary>False until Google:PlacesApiKey is set in the API settings.</summary>
+    public bool Configured { get; set; }
+    public List<GoogleDoctorTownDto> Towns { get; set; } = new();
+    public List<GoogleDoctorLeadDto> Items { get; set; } = new();
+    public int Total { get; set; }
+    public int Page { get; set; }
+    public int PageSize { get; set; }
+    public Dictionary<string, string> Statuses { get; set; } = new();
+}
+
+public class GoogleDoctorLeadSave
+{
+    public string Status { get; set; } = string.Empty;
+    public string? Note { get; set; }
+    public int? DoctorsAdded { get; set; }
+}
+
+public class GoogleDoctorSearchDto
+{
+    public string Town { get; set; } = string.Empty;
+    public int Searches { get; set; }
+    public int Found { get; set; }
+    public int New { get; set; }
+    public string? Error { get; set; }
+}
+
+public class GoogleDoctorSearchRequest
+{
+    public string Town { get; set; } = string.Empty;
+}

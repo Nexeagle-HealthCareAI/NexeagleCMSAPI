@@ -31,3 +31,11 @@ public interface ISeoMonitorService
     Task<int> ReadVitalsAsync(string site, int max, CancellationToken ct = default);
     Task<int> WeeklyReportsAsync(CancellationToken ct = default);
 }
+
+/// <summary>Manage Website → Progress (script 54): whether the SEO work is paying off, week by week.</summary>
+public interface ISeoProgressService
+{
+    Task<ProgressDto> ProgressAsync(string? site, string? town, CancellationToken ct = default);
+    /// <summary>Saves today's health snapshot (India time); the SEO worker calls it each night after reading the pages.</summary>
+    Task<CMSAPI.Domain.Entities.SeoProgressDay> SnapshotAsync(string site, CancellationToken ct = default);
+}

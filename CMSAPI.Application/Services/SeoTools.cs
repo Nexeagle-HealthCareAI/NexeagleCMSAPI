@@ -15,12 +15,17 @@ public class SeoTools : ICmsToolSet
 {
     private static readonly HashSet<string> Names = new()
     {
-        "seo_ranks", "seo_site_health", "seo_ai_search", "seo_ai_record", "seo_weekly_report", "condition_names", "condition_name_save",
+        "seo_ranks", "seo_progress", "seo_site_health", "seo_ai_search", "seo_ai_record", "seo_weekly_report", "condition_names", "condition_name_save",
     };
 
     private readonly ISeoMonitorService _seo;
+    private readonly ISeoProgressService? _progress;
 
-    public SeoTools(ISeoMonitorService seo) => _seo = seo;
+    public SeoTools(ISeoMonitorService seo, ISeoProgressService? progress = null)
+    {
+        _seo = seo;
+        _progress = progress;
+    }
 
     public bool Handles(string name) => Names.Contains(name);
 
@@ -34,6 +39,10 @@ public class SeoTools : ICmsToolSet
         {
             Tool("seo_ranks", "Google ranks per town", "Search Console's last 7 days against the 7 before: each town's showings, average place, searches on page one and two, " +
                  "and the searches that dropped (fell off page one, dropped 3+ places, or vanished) or climbed, with the page Google showed.", true,
+                site, ("town", S("Only this town, e.g. Purnea or Kishanganj."), false)),
+            Tool("seo_progress", "Is the SEO work paying off", "Progress since the work began, week by week: clicks, showings and searches on page one per town, " +
+                 "site health in six areas (each judged on its own, no blended score), why pages are not in Google, what the team did in the last 7 days, " +
+                 "and what is not measured yet.", true,
                 site, ("town", S("Only this town, e.g. Purnea or Kishanganj."), false)),
             Tool("seo_site_health", "Site health", "Uptime this week, the sitemap pages read (errors, broken links, structured data problems, noindex or canonical clashes, " +
                  "pages nothing links to, near-copies) and Core Web Vitals on phones for the busiest pages. Busy pages first.", true,
@@ -86,6 +95,9 @@ public class SeoTools : ICmsToolSet
             switch (name)
             {
                 case "seo_ranks": return Ranks(await _seo.RanksAsync(Site(args)), Str(args, "town"));
+                case "seo_progress":
+                    if (_progress == null) return BoardToolResult.Fail("Progress is not available here.");
+                    return Progress(await _progress.ProgressAsync(Site(args), Str(args, "town")));
                 case "seo_site_health": return Health(await _seo.HealthAsync(Site(args)), Str(args, "kind"));
                 case "seo_ai_search":
                     var ai = await _seo.AiAsync(Site(args));
@@ -141,5 +153,29 @@ public class SeoTools : ICmsToolSet
         var issues = h.Issues.Where(i => string.IsNullOrEmpty(kind) || i.Kind == kind).Take(60);
         return Json($"{h.PagesRead} of {h.SitemapPages} sitemap pages read (oldest {h.OldestRead:d MMM}). Uptime and Core Web Vitals included; issues busiest first.",
             new { h.Uptime, h.IndexNow, h.Counts, Vitals = h.Vitals.Take(15), Issues = issues });
+    }
+
+    private static BoardToolResult Progress(ProgressDto p)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine($"Progress for {(p.Site == "nexeagle" ? "nexeagle.com" : "Doctor Dekho")}{(p.Town != null ? $", {p.Town}" : string.Empty)}; the work began {p.Since:d MMM yyyy}.");
+        if (p.SearchProblem != null) sb.AppendLine(p.SearchProblem);
+        else
+        {
+            var h = p.Headline;
+            sb.AppendLine($"Week {p.From:d MMM} to {p.To:d MMM}: clicks {h.Clicks} (was {h.PreviousClicks}), shown {h.Impressions} (was {h.PreviousImpressions}), searches on page one {h.PageOne} (was {h.PreviousPageOne}), top 3: {h.Top3}.");
+            sb.AppendLine("Appointments from Google: " + (h.Appointments?.ToString() ?? $"not counted yet. {h.AppointmentsNote}"));
+            sb.AppendLine("Week by week (oldest first): " + string.Join("; ", p.Weeks.Select(w =>
+                $"{w.To:d MMM} shown {w.Towns.Sum(t => t.Impressions)}, clicks {w.Towns.Sum(t => t.Clicks)}, page one {w.Towns.Sum(t => t.PageOne)}" +
+                (w.PagesInGoogle != null ? $", in Google {w.PagesInGoogle}" : string.Empty) + (w.HealthProblems != null ? $", problems {w.HealthProblems}" : string.Empty))));
+            foreach (var t in p.Towns) sb.AppendLine($"- {t.Town}: shown {t.Impressions} (was {t.PreviousImpressions}), clicks {t.Clicks}, average place {t.Position?.ToString() ?? "-"} (was {t.PreviousPosition?.ToString() ?? "-"}), page one {t.Top10}, drops {t.Drops}, gains {t.Gains}.");
+            if (p.DropNote != null) sb.AppendLine(p.DropNote);
+        }
+        sb.AppendLine("Site health:");
+        foreach (var a in p.Health) sb.AppendLine($"- {a.Title}: {(a.State == "good" ? "healthy" : a.State == "work" ? "needs work" : "not measured")}, {a.Big}. {string.Join("; ", a.Lines)}.");
+        if (p.NotInGoogle != null) sb.AppendLine($"Not in Google: {p.NotInGoogle}. " + string.Join("; ", p.NotInGoogleWhy.Select(r => $"{r.Label}: {r.Count}")));
+        sb.AppendLine("Team, last 7 days: " + string.Join("; ", p.Work.Select(w => $"{w.Label} {w.Done}{(w.Of != null ? $" of {w.Of}" : string.Empty)}")));
+        if (p.Gaps.Count > 0) sb.AppendLine("Not measured yet: " + string.Join("; ", p.Gaps.Select(g => $"{g.Title} ({g.Detail})")));
+        return BoardToolResult.Ok(sb.ToString());
     }
 }

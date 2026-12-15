@@ -27,6 +27,32 @@ public class DoctorPresenceTests
     }
 
     [Fact]
+    public void Google_search_keeps_only_place_ids_and_details_are_read_for_the_call()
+    {
+        var (ids, next, err) = PlaceLeadRules.ReadSearch(200, """{"places":[{"id":"ChIJabc_1"},{"id":"bad id!"},{"id":"ChIJdef-2"}],"nextPageToken":"tok"}""");
+        Assert.Null(err);
+        Assert.Equal(new[] { "ChIJabc_1", "ChIJdef-2" }, ids);
+        Assert.Equal("tok", next);
+        var (none, _, denied) = PlaceLeadRules.ReadSearch(403, """{"error":{"message":"API key not valid"}}""");
+        Assert.Empty(none);
+        Assert.Contains("API key not valid", denied);
+        Assert.Contains("pageToken", PlaceLeadRules.SearchBody("dentist in Katihar, Bihar, India", "tok"));
+        Assert.Equal("Kishanganj", PlaceLeadRules.Town("KISHANGANJ")!.Value.Name);
+        Assert.Null(PlaceLeadRules.Town("Patna"));
+
+        var d = PlaceLeadRules.ReadDetails("""
+        {"id":"ChIJabc_1","displayName":{"text":"Example Clinic (example)"},"formattedAddress":"Line Bazar, Purnia","nationalPhoneNumber":"090000 00001",
+         "regularOpeningHours":{"weekdayDescriptions":["Monday: 9 AM – 5 PM"]},"businessStatus":"CLOSED_PERMANENTLY"}
+        """)!;
+        Assert.Equal("Example Clinic (example)", d.Name);
+        Assert.Equal("090000 00001", d.Phone);
+        Assert.Single(d.Hours);
+        Assert.True(d.ClosedForGood);
+        Assert.True(PlaceLeadRules.Open("CallBack"));
+        Assert.False(PlaceLeadRules.Open("Added"));
+    }
+
+    [Fact]
     public void Doctors_at_clean_addresses_are_known_by_the_id_the_feed_gives()
     {
         const string json = """

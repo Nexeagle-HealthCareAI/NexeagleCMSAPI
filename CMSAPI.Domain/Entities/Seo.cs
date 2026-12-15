@@ -102,3 +102,18 @@ public class SiteConditionName
     public string? UpdatedBy { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
+
+/// <summary>A day's snapshot of a site's health, for Manage Website → Progress (script 54).</summary>
+public class SeoProgressDay
+{
+    public string Site { get; set; } = string.Empty;
+    public DateOnly Day { get; set; }
+    public int? PagesInGoogle { get; set; }
+    public int? NotInGoogle { get; set; }
+    public int? IndexProblems { get; set; }
+    public int HealthProblems { get; set; }
+    public int PagesRead { get; set; }
+    public int PagesInSitemap { get; set; }
+    public decimal? UpPercent { get; set; }
+    public DateTime SavedAt { get; set; }
+}

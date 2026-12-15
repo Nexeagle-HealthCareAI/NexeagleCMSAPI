@@ -53,6 +53,7 @@ public class SeoWorker : BackgroundService
                         var vitals = await seo.ReadVitalsAsync(site, 5, stoppingToken);
                         var sent = await seo.SendIndexNowAsync(null, site, stoppingToken);
                         _logger.LogInformation("SEO monitor: {Site} {Pages} pages and {Vitals} speed checks read; IndexNow: {IndexNow}.", site, read, vitals, sent.Data?.Plain);
+                        await scope.ServiceProvider.GetRequiredService<ISeoProgressService>().SnapshotAsync(site, stoppingToken);   // Progress: the day's health
                     }
                 }
                 var made = await seo.WeeklyReportsAsync(stoppingToken);

@@ -90,3 +90,18 @@ public class DoctorListing
     public bool ViaClaude { get; set; }
     public DateTime CheckedAt { get; set; }
 }
+
+/// <summary>A Google Maps place found by searching a speciality in a town (script 53). Only Google's place ID is kept.</summary>
+public class GooglePlaceLead
+{
+    public string PlaceId { get; set; } = string.Empty;
+    public string Town { get; set; } = string.Empty;
+    public string Speciality { get; set; } = string.Empty;
+    public string Status { get; set; } = "ToCall";
+    public string? Note { get; set; }
+    public int DoctorsAdded { get; set; }
+    public string? UpdatedByName { get; set; }
+    public bool ViaClaude { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public DateTime FoundAt { get; set; }
+}

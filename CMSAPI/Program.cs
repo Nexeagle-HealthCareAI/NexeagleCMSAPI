@@ -182,6 +182,8 @@ builder.Services.AddScoped<ISocialAutoService, CMSAPI.Data.Social.SocialAutoServ
 builder.Services.AddScoped<IBrandStudioService, CMSAPI.Data.Marketing.BrandStudioService>();
 builder.Services.AddScoped<IGoogleReviewsService, CMSAPI.Data.Google.GoogleReviewsService>();
 builder.Services.AddScoped<IDoctorPresenceService, CMSAPI.Data.Website.DoctorPresenceService>();
+builder.Services.AddScoped<IGoogleDoctorLeadService, CMSAPI.Data.Website.GoogleDoctorLeadService>();
+builder.Services.AddScoped<ISeoProgressService, CMSAPI.Data.Website.SeoProgressService>();
 builder.Services.AddScoped<ISeoMonitorService, CMSAPI.Data.Website.SeoMonitorService>();
 builder.Services.AddScoped<IGoogleIndexService, CMSAPI.Data.Google.GoogleIndexService>();
 builder.Services.AddScoped<IGoogleAdsAdviceService, CMSAPI.Data.Google.GoogleAdsAdviceService>();
