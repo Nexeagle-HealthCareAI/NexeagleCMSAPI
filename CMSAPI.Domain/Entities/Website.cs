@@ -72,6 +72,33 @@ public class DoctorPresence
     public string? Address { get; set; }
     public string? Pincode { get; set; }
     public string? Phone { get; set; }
+    /// <summary>The degree the page shows (script 55).</summary>
+    public string? Qualifications { get; set; }
+}
+
+/// <summary>A doctor or hospital the team typed into Doctor records: confirmed on a call, imported or added by hand (script 55).</summary>
+public class DoctorRecord
+{
+    public Guid RecordId { get; set; }
+    public string Kind { get; set; } = "Doctor";
+    public string Name { get; set; } = string.Empty;
+    public string? Qualifications { get; set; }
+    public string? Speciality { get; set; }
+    public string? Clinic { get; set; }
+    public string? Address { get; set; }
+    public string? Town { get; set; }
+    public string? Pincode { get; set; }
+    public string? Phone { get; set; }
+    public string? PlaceId { get; set; }
+    public string Source { get; set; } = "Manual";
+    public string Status { get; set; } = "Confirmed";
+    public string? DoctorKey { get; set; }
+    public string? Note { get; set; }
+    public bool ViaClaude { get; set; }
+    public string CreatedByName { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+    public string UpdatedByName { get; set; } = string.Empty;
+    public DateTime UpdatedAt { get; set; }
 }
 
 /// <summary>A doctor's listing on another site, as a person or Claude saw it (script 52).</summary>

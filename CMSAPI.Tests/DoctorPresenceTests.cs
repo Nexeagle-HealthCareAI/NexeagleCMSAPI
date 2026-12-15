@@ -1,6 +1,7 @@
 #nullable enable
 using System.Collections.Generic;
 using System.Linq;
+using CMSAPI.Application.Models;
 using CMSAPI.Application.Services;
 using Xunit;
 
@@ -119,5 +120,48 @@ public class DoctorPresenceTests
         Assert.StartsWith("https://www.google.com/maps/search/?api=1&query=", ListingRules.SearchUrl("google", "Dr A Kumar", "Example Clinic", "Purnea"));
         Assert.Contains("site%3Ajustdial.com", ListingRules.SearchUrl("justdial", "Dr A Kumar", null, "Purnea"));
         Assert.False(ListingRules.Valid("facebook"));
+    }
+
+    [Fact]
+    public void Doctor_records_are_checked_cleaned_and_matched_before_they_are_saved()
+    {
+        var (row, error) = DoctorRecordRules.Check(new DoctorRecordSave
+        {
+            Name = "  Dr  Rina   Sharma ", Qualifications = "MBBS, MS", Town = "purnea", Pincode = "854 301", Phone = "+91 98765-43210",
+        });
+        Assert.Null(error);
+        Assert.Equal("Dr Rina Sharma", row!.Name);
+        Assert.Equal("Purnia", row.Town);
+        Assert.Equal("854301", row.Pincode);
+        Assert.Equal("98765 43210", row.Phone);
+        Assert.Equal("Confirmed", row.Status);
+        Assert.Equal("Doctor", row.Kind);
+
+        Assert.Equal("Give the doctor's or hospital's name.", DoctorRecordRules.Check(new DoctorRecordSave { Name = " " }).Error);
+        Assert.Contains("6 digits", DoctorRecordRules.Check(new DoctorRecordSave { Name = "A", Pincode = "12345" }).Error);
+        Assert.Contains("not a phone number", DoctorRecordRules.Check(new DoctorRecordSave { Name = "A", Phone = "123" }).Error);
+        Assert.Contains("Status is one of", DoctorRecordRules.Check(new DoctorRecordSave { Name = "A", Status = "Done" }).Error);
+        Assert.Equal("06454 222333", DoctorRecordRules.Check(new DoctorRecordSave { Name = "A", Phone = "06454 222333" }).Row!.Phone);
+
+        // The same doctor typed twice, with or without "Dr" and the country code, is one row.
+        Assert.Equal(DoctorRecordRules.SameKey("Dr. Rina Sharma", "+91 9876543210", null, null), DoctorRecordRules.SameKey("rina sharma", "98765 43210", "Other", "Katihar"));
+        Assert.Equal(DoctorRecordRules.SameKey("Dr A Kumar", null, "Sparsh Hospital", "Purnea"), DoctorRecordRules.SameKey("A Kumar", "", "sparsh hospital", "Purnia"));
+        Assert.NotEqual(DoctorRecordRules.SameKey("Dr A Kumar", null, "Sparsh Hospital", "Purnia"), DoctorRecordRules.SameKey("Dr A Kumar", null, "Sparsh Hospital", "Katihar"));
+
+        var sorted = DoctorRecordRules.Sort(new[]
+        {
+            new DoctorRecordRowDto { Name = "B", Town = null },
+            new DoctorRecordRowDto { Name = "Z", Town = "Kishanganj", Speciality = "ENT" },
+            new DoctorRecordRowDto { Name = "A", Town = "Kishanganj", Speciality = "ENT" },
+            new DoctorRecordRowDto { Name = "C", Town = "Katihar" },
+        });
+        Assert.Equal(new[] { "C", "A", "Z", "B" }, sorted.Select(r => r.Name).ToArray());
+    }
+
+    [Fact]
+    public void The_feed_gives_each_doctor_their_degree()
+    {
+        var json = """{"success":true,"data":[{"id":"abc-1","slug":"dr-a-urology-purnea","name":"Dr A","kind":"partner","qualifications":"MBBS, MCh Urology","gaps":[]}]}""";
+        Assert.Equal("MBBS, MCh Urology", DoctorPresenceRules.ReadFeed(json).Single().Qualifications);
     }
 }

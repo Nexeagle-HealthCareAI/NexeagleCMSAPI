@@ -183,6 +183,7 @@ builder.Services.AddScoped<IBrandStudioService, CMSAPI.Data.Marketing.BrandStudi
 builder.Services.AddScoped<IGoogleReviewsService, CMSAPI.Data.Google.GoogleReviewsService>();
 builder.Services.AddScoped<IDoctorPresenceService, CMSAPI.Data.Website.DoctorPresenceService>();
 builder.Services.AddScoped<IGoogleDoctorLeadService, CMSAPI.Data.Website.GoogleDoctorLeadService>();
+builder.Services.AddScoped<IDoctorRecordsService, CMSAPI.Data.Website.DoctorRecordsService>();
 builder.Services.AddScoped<ISeoProgressService, CMSAPI.Data.Website.SeoProgressService>();
 builder.Services.AddScoped<ISeoMonitorService, CMSAPI.Data.Website.SeoMonitorService>();
 builder.Services.AddScoped<IGoogleIndexService, CMSAPI.Data.Google.GoogleIndexService>();

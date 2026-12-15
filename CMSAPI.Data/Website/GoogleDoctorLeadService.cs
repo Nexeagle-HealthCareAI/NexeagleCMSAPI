@@ -46,6 +46,9 @@ public class GoogleDoctorLeadService : IGoogleDoctorLeadService
         return dto;
     }
 
+    public Task<GooglePlaceNowDto?> PlaceAsync(string placeId, CancellationToken ct = default) =>
+        _fetch.PlacesConfigured && !string.IsNullOrWhiteSpace(placeId) ? NowAsync(placeId.Trim(), ct) : Task.FromResult<GooglePlaceNowDto?>(null);
+
     public async Task<List<GoogleDoctorTownDto>> TownsAsync(CancellationToken ct = default)
     {
         var rows = await _db.GooglePlaceLeads.AsNoTracking().Select(l => new { l.Town, l.Status, l.DoctorsAdded }).ToListAsync(ct);

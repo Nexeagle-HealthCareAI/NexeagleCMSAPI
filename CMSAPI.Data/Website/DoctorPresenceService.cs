@@ -217,7 +217,7 @@ public class DoctorPresenceService : IDoctorPresenceService
             p.Specialty = d.Specialty;
             p.City = d.City;
             p.Gaps = string.Join(",", d.Gaps);
-            p.Clinic = d.Clinic; p.Address = d.Address; p.Pincode = d.Pincode; p.Phone = d.Phone;
+            p.Clinic = d.Clinic; p.Address = d.Address; p.Pincode = d.Pincode; p.Phone = d.Phone; p.Qualifications = d.Qualifications;
             pages.TryGetValue(key, out var st);
             p.Impressions = st.Impressions;
             p.Clicks = st.Clicks;

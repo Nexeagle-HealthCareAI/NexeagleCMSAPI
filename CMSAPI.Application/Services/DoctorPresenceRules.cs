@@ -12,7 +12,7 @@ public static class DoctorPresenceRules
     public static readonly string[] ListingStatuses = { "Unknown", "Asked", "Linked", "NoListing", "Declined" };
 
     public sealed record FeedDoctor(string Slug, string Name, string Kind, string? Specialty, string? City, List<string> Gaps,
-        string? Clinic = null, string? Address = null, string? Pincode = null, string? Phone = null, string DoctorKey = "");
+        string? Clinic = null, string? Address = null, string? Pincode = null, string? Phone = null, string DoctorKey = "", string? Qualifications = null);
 
     /// <summary>The site's feed; anything malformed is skipped.</summary>
     public static List<FeedDoctor> ReadFeed(string json)
@@ -35,7 +35,7 @@ public static class DoctorPresenceRules
                 var gaps = d.TryGetProperty("gaps", out var g) && g.ValueKind == JsonValueKind.Array
                     ? g.EnumerateArray().Select(x => x.GetString() ?? string.Empty).Where(x => GapLabels.ContainsKey(x)).ToList() : new List<string>();
                 list.Add(new FeedDoctor(slug, Trim(name, 200)!, S("kind") == "unclaimed" ? "unclaimed" : "partner", Trim(S("specialty"), 120), Trim(S("city"), 120), gaps,
-                    Trim(S("clinic"), 200), Trim(S("address"), 400), Trim(S("pincode"), 10), Trim(S("phone"), 30), key));
+                    Trim(S("clinic"), 200), Trim(S("address"), 400), Trim(S("pincode"), 10), Trim(S("phone"), 30), key, Trim(S("qualifications"), 300)));
             }
         }
         catch (JsonException) { }
