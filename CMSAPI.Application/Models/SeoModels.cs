@@ -260,3 +260,98 @@ public class PublicConditionNameDto
     public string? Hindi { get; set; }
     public List<string> Hinglish { get; set; } = new();
 }
+
+// ── Progress (script 54): is the SEO work paying off, week by week ─────────────
+
+public class ProgressTownWeekDto
+{
+    public string Town { get; set; } = string.Empty;
+    public long Impressions { get; set; }
+    public long Clicks { get; set; }
+    /// <summary>Searches shown on Google's first page that week.</summary>
+    public int PageOne { get; set; }
+    public decimal? Position { get; set; }
+}
+
+public class ProgressWeekDto
+{
+    public DateOnly From { get; set; }
+    public DateOnly To { get; set; }
+    public List<ProgressTownWeekDto> Towns { get; set; } = new();
+    /// <summary>From that week's last health snapshot; null before snapshots began or without Search Console.</summary>
+    public int? PagesInGoogle { get; set; }
+    public int? HealthProblems { get; set; }
+}
+
+public class ProgressHeadlineDto
+{
+    public long Clicks { get; set; }
+    public long PreviousClicks { get; set; }
+    public long Impressions { get; set; }
+    public long PreviousImpressions { get; set; }
+    public int PageOne { get; set; }
+    public int PreviousPageOne { get; set; }
+    public int Top3 { get; set; }
+    /// <summary>Bookings by patients who came from a Google search; null while they are not counted.</summary>
+    public int? Appointments { get; set; }
+    public string? AppointmentsNote { get; set; }
+}
+
+/// <summary>One area of site health, judged on its own: "good", "work" or "none" (not measured).</summary>
+public class HealthAreaDto
+{
+    public string Key { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+    public string State { get; set; } = "none";
+    public string Big { get; set; } = string.Empty;
+    public List<string> Lines { get; set; } = new();
+    /// <summary>Where it is fixed: a CMS path.</summary>
+    public string? Link { get; set; }
+    public string? LinkLabel { get; set; }
+}
+
+public class ProgressCountDto
+{
+    public string Label { get; set; } = string.Empty;
+    public int Count { get; set; }
+}
+
+public class ProgressWorkDto
+{
+    public string Key { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public int Done { get; set; }
+    /// <summary>Out of how many, where the work has a known size.</summary>
+    public int? Of { get; set; }
+}
+
+public class ProgressGapDto
+{
+    public string Title { get; set; } = string.Empty;
+    public string Detail { get; set; } = string.Empty;
+    public string? Link { get; set; }
+    public string? LinkLabel { get; set; }
+}
+
+public class ProgressDto
+{
+    public string Site { get; set; } = "doctordekho";
+    public string? Town { get; set; }
+    /// <summary>When the SEO work began: the line on the chart.</summary>
+    public DateOnly Since { get; set; }
+    public DateOnly? From { get; set; }
+    public DateOnly? To { get; set; }
+    /// <summary>Why there are no search figures, when there are none.</summary>
+    public string? SearchProblem { get; set; }
+    public ProgressHeadlineDto Headline { get; set; } = new();
+    public List<ProgressWeekDto> Weeks { get; set; } = new();
+    public List<TownRankDto> Towns { get; set; } = new();
+    public List<string> TownNames { get; set; } = new();
+    public List<RankMoveDto> Drops { get; set; } = new();
+    public string? DropNote { get; set; }
+    public List<HealthAreaDto> Health { get; set; } = new();
+    public int? NotInGoogle { get; set; }
+    public List<ProgressCountDto> NotInGoogleWhy { get; set; } = new();
+    public List<ProgressWorkDto> Work { get; set; } = new();
+    public List<ProgressGapDto> Gaps { get; set; } = new();
+}

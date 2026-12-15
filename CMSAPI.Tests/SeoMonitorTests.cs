@@ -270,4 +270,62 @@ public class SeoMonitorTests
         Assert.Contains("Analytics", ga.Title);
         Assert.Null(SeoRules.GoogleGaps(true, true, true, true));
     }
+
+    [Fact]
+    public void Progress_counts_each_town_week_by_week_and_judges_health_areas_on_their_own()
+    {
+        var last = new DateOnly(2026, 12, 12);
+        var cityIds = new Dictionary<string, string> { ["purnea-bihar"] = "Purnea", ["kishanganj-bihar"] = "Kishanganj" };
+        var rows = new List<RankRow>
+        {
+            new() { Query = "urologist purnia (example)", City = "Purnea", Day = last, Impressions = 40, Clicks = 2, Position = 8m },
+            new() { Query = "urologist purnia (example)", City = "Purnea", Day = last.AddDays(-7), Impressions = 60, Clicks = 1, Position = 14m },
+            new() { Query = "child doctor kishanganj (example)", Page = "/specialties/pediatrics/kishanganj-bihar", Day = last.AddDays(-1), Impressions = 10, Clicks = 1, Position = 6m },
+        };
+        var weeks = ProgressRules.Weeks(rows, cityIds, last, 2);
+        Assert.Equal(2, weeks.Count);
+        Assert.Equal(last.AddDays(-13), weeks[0].From);
+        var now = weeks[1];
+        Assert.Equal(40, now.Towns.Single(t => t.Town == "Purnea").Impressions);
+        Assert.Equal(1, now.Towns.Single(t => t.Town == "Purnea").PageOne);
+        Assert.Equal(0, weeks[0].Towns.Single(t => t.Town == "Purnea").PageOne);
+        Assert.Equal("Kishanganj", now.Towns[1].Town);
+        Assert.Single(ProgressRules.Weeks(rows, cityIds, last, 2, "Kishanganj")[1].Towns);
+
+        var h = ProgressRules.Headline(weeks, Array.Empty<TownRankDto>());
+        Assert.Equal(3, h.Clicks);
+        Assert.Equal(1, h.PreviousClicks);
+        Assert.Equal(2, h.PageOne);
+        Assert.Null(h.Appointments);
+        Assert.Contains("do not record yet", h.AppointmentsNote);
+
+        var drops = Enumerable.Range(0, 4).Select(n => new RankMoveDto { Query = $"q{n}", Page = "/doctors/dr-a-urology-purnea", PageLabel = "Dr A (example)" }).ToList();
+        Assert.Contains("All 4 drops", ProgressRules.DropNote(drops));
+        Assert.Null(ProgressRules.DropNote(drops.Take(2).ToList()));
+
+        var why = ProgressRules.NotInGoogleWhy(new[] { ("not-indexed", "The address redirects. List the final address."), ("not-indexed", "The address redirects. Fix it."), ("indexed", "Fine.") });
+        Assert.Equal("The address redirects", Assert.Single(why).Label);
+        Assert.Equal(2, why[0].Count);
+
+        var health = new SiteHealthDto
+        {
+            SitemapPages = 92, PagesRead = 92, Uptime = new UptimeDto { Up = true, UpPercent = 100, LastMs = 208 },
+            Counts = new Dictionary<string, int> { ["orphan"] = 20, ["near-copy"] = 6 },
+            Vitals = new List<VitalDto> { new() { Path = "/", Error = "Quota exceeded for quota metric 'Queries'" } },
+            IndexNow = new IndexNowDto { Enabled = true, Total = 92 },
+        };
+        var areas = ProgressRules.Areas(health, (63, 25, 22, true), new List<(string, int)> { ("https://example.com/sitmap.xml", 1) },
+            new AiSearchDto { LlmsTxt = true, Crawlers = new() { new AiCrawlerDto { Bot = "GPTBot", Allowed = true } } });
+        Assert.Equal("good", areas.Single(a => a.Key == "uptime").State);
+        Assert.Equal("good", areas.Single(a => a.Key == "read").State);
+        var index = areas.Single(a => a.Key == "index");
+        Assert.Equal("work", index.State);
+        Assert.Contains("47 not indexed (reasons below)", index.Lines);
+        Assert.Contains(index.Lines, l => l.Contains("sitmap.xml"));
+        Assert.Equal("26 to fix", areas.Single(a => a.Key == "links").Big);
+        Assert.Equal("none", areas.Single(a => a.Key == "speed").State);
+        Assert.Equal("good", areas.Single(a => a.Key == "bing-ai").State);
+        Assert.Equal(26, ProgressRules.HealthProblems(health.Counts));
+        Assert.Equal("none", ProgressRules.Areas(health, (0, 0, 0, false), new List<(string, int)>(), new AiSearchDto()).Single(a => a.Key == "index").State);
+    }
 }

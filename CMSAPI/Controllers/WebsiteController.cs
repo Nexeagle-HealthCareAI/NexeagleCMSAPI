@@ -134,6 +134,10 @@ public class WebsiteController : ControllerBase
     [HttpGet("seo/ranks")]
     public async Task<IActionResult> Ranks([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) => Data(await seo.RanksAsync(site, ct));
 
+    [HttpGet("seo/progress")]
+    public async Task<IActionResult> Progress([FromServices] ISeoProgressService progress, [FromQuery] string? site, [FromQuery] string? town, CancellationToken ct) =>
+        Data(await progress.ProgressAsync(site, town, ct));
+
     [HttpGet("seo/health")]
     public async Task<IActionResult> Health([FromServices] ISeoMonitorService seo, [FromQuery] string? site, CancellationToken ct) => Data(await seo.HealthAsync(site, ct));
 
