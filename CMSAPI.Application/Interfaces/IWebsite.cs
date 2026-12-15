@@ -62,6 +62,18 @@ public interface IGoogleDoctorLeadService
     Task<WorkResult<GoogleDoctorLeadDto>> SaveAsync(WebsiteActor actor, string placeId, GoogleDoctorLeadSave save, bool viaClaude, CancellationToken ct = default);
     /// <summary>For Today: towns with places still to call, most first.</summary>
     Task<List<GoogleDoctorTownDto>> TownsAsync(CancellationToken ct = default);
+    /// <summary>What Google shows for one place now (kept in memory 10 minutes, never saved); null when Google cannot be read.</summary>
+    Task<GooglePlaceNowDto?> PlaceAsync(string placeId, CancellationToken ct = default);
+}
+
+/// <summary>Doctor Dekho → Doctor records (script 55): every doctor and hospital the team knows, in one sheet.</summary>
+public interface IDoctorRecordsService
+{
+    Task<DoctorRecordsDto> ListAsync(CancellationToken ct = default);
+    /// <summary>Adds a row (id null) or changes one the team typed in.</summary>
+    Task<WorkResult<DoctorRecordRowDto>> SaveAsync(WebsiteActor actor, Guid? id, DoctorRecordSave save, bool viaClaude, CancellationToken ct = default);
+    /// <summary>Adds rows from a spreadsheet, skipping any already in the sheet.</summary>
+    Task<WorkResult<DoctorRecordImportDto>> ImportAsync(WebsiteActor actor, List<DoctorRecordSave> rows, bool viaClaude, CancellationToken ct = default);
 }
 
 /// <summary>

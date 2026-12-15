@@ -15,18 +15,20 @@ public class WebsiteTools : ICmsToolSet
 {
     private static readonly HashSet<string> Names = new()
     {
-        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "doctor_profiles", "doctor_listing_record", "google_doctor_leads", "google_doctor_lead_save",
+        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "doctor_profiles", "doctor_listing_record", "google_doctor_leads", "google_doctor_lead_save", "doctor_records", "doctor_record_save",
     };
 
     private readonly IWebsiteService _website;
     private readonly IDoctorPresenceService? _doctors;
     private readonly IGoogleDoctorLeadService? _leads;
+    private readonly IDoctorRecordsService? _records;
 
-    public WebsiteTools(IWebsiteService website, IDoctorPresenceService? doctors = null, IGoogleDoctorLeadService? leads = null)
+    public WebsiteTools(IWebsiteService website, IDoctorPresenceService? doctors = null, IGoogleDoctorLeadService? leads = null, IDoctorRecordsService? records = null)
     {
         _website = website;
         _doctors = doctors;
         _leads = leads;
+        _records = records;
     }
 
     public bool Handles(string name) => Names.Contains(name);
@@ -69,6 +71,29 @@ public class WebsiteTools : ICmsToolSet
                 ("status", E("What came of it.", PlaceLeadRules.Statuses.Keys.ToArray()), true),
                 ("note", S("What the clinic said, e.g. call back after 5 pm, or three doctors sit here."), false),
                 ("doctors_added", S("How many doctors from this place were added to Doctor Dekho."), false)));
+        if (_records != null)
+            tools.Add(Tool("doctor_records", "Doctor records sheet", "Every doctor and hospital the team knows, in one sheet: Doctor Dekho's doctors, unclaimed doctors, " +
+                "rows the team typed in after a call or imported, and places found on Google still to call (their Google details are not included). " +
+                "Each row: name, degree, speciality, hospital or clinic, address, town, PIN, phone, where it came from and its status.", true,
+                ("search", S("A name, hospital, phone, PIN or speciality."), false),
+                ("town", S("Only this town, e.g. Purnia or Kishanganj."), false),
+                ("source", E("Only rows from here.", DoctorRecordRules.Sources.Keys.ToArray()), false)));
+        if (Has(u, "website.edit") && _records != null)
+            tools.Add(Tool("doctor_record_save", "Add or change a row in Doctor records", "Adds a doctor or hospital to the Doctor records sheet, or changes a row the team typed in. " +
+                "Only what the clinic or the person who called confirmed, or what the user gave; never copy from Google, JustDial or Practo, and never guess.", false,
+                ("id", S("The row to change (rec:… from doctor_records); leave out to add a row."), false),
+                ("name", S("The doctor's or hospital's name."), true),
+                ("kind", E("Doctor (the default) or Hospital.", "Doctor", "Hospital"), false),
+                ("degree", S("Degrees as the clinic gave them, e.g. MBBS, MD."), false),
+                ("speciality", S("The speciality."), false),
+                ("clinic", S("The hospital or clinic."), false),
+                ("address", S("The address."), false),
+                ("town", S("The town."), false),
+                ("pin", S("The 6-digit PIN."), false),
+                ("phone", S("The phone number the clinic gave."), false),
+                ("place_id", S("The Google place this was called from, from google_doctor_leads."), false),
+                ("status", E("Confirmed (the default), ToCheck, Added, NotListing or Archived.", DoctorRecordRules.Statuses.Keys.ToArray()), false),
+                ("note", S("Anything worth knowing, e.g. sits on Tuesdays and Fridays."), false)));
         if (Has(u, "website.edit") && _doctors != null)
             tools.Add(Tool("doctor_listing_record", "Record a doctor's listing elsewhere", "Records what a doctor's listing on Google Maps, JustDial, Practo, Bing Places or Lybrate shows " +
                 "(name, phone, address, link), or that there is none, and returns what disagrees with Doctor Dekho. Record only what the listing actually shows " +
@@ -137,6 +162,26 @@ public class WebsiteTools : ICmsToolSet
                         DoctorsAdded = int.TryParse(Str(args, "doctors_added"), out var da) ? da : null,
                     }, true);
                     return ls.Ok ? BoardToolResult.Ok(ls.Message ?? "Saved.") : BoardToolResult.Fail(ls.Message ?? "Not saved.");
+                case "doctor_records":
+                    if (_records == null) return BoardToolResult.Fail("Doctor records are not available here.");
+                    return Records(await _records.ListAsync(), Str(args, "search"), Str(args, "town"), Str(args, "source"));
+                case "doctor_record_save":
+                    if (_records == null) return BoardToolResult.Fail("Doctor records are not available here.");
+                    var idText = Str(args, "id")?.Trim();
+                    Guid? recId = null;
+                    if (!string.IsNullOrEmpty(idText))
+                    {
+                        if (!Guid.TryParse(idText.StartsWith("rec:") ? idText[4..] : idText, out var gid))
+                            return BoardToolResult.Fail("id is a row the team typed in (rec:…); Doctor Dekho's doctors are changed in Unclaimed doctors or 1HMS.");
+                        recId = gid;
+                    }
+                    var rs = await _records.SaveAsync(Actor(u), recId, new DoctorRecordSave
+                    {
+                        Name = Need(args, "name"), Kind = Str(args, "kind"), Qualifications = Str(args, "degree"), Speciality = Str(args, "speciality"),
+                        Clinic = Str(args, "clinic"), Address = Str(args, "address"), Town = Str(args, "town"), Pincode = Str(args, "pin"),
+                        Phone = Str(args, "phone"), PlaceId = Str(args, "place_id"), Status = Str(args, "status"), Note = Str(args, "note"),
+                    }, true);
+                    return rs.Ok ? BoardToolResult.Ok($"{rs.Message} Row {rs.Data!.Id}.") : BoardToolResult.Fail(rs.Message ?? "Not saved.");
                 case "website_today": return Today(await _website.TodayAsync(Site(args)));
                 case "site_coverage": return Coverage(await _website.CoverageAsync(Site(args)), Bool(args, "only_problems"));
                 case "fix_list": return Fixes(await _website.FixListAsync(Site(args)));
@@ -253,6 +298,33 @@ public class WebsiteTools : ICmsToolSet
                           $" · listings: {string.Join("; ", x.Listings.Select(l => $"{l.Name} {(l.Status == "Unchecked" ? "not checked (search: " + l.SearchUrl + ")" : l.Status + (l.Problems.Count > 0 ? ": " + string.Join(" ", l.Problems) : " (matches)"))}"))}");
         }
         if (d.Items.Count > 0) sb.AppendLine("Message for the first doctor (a person sends it):\n" + d.Items[0].MessageEn);
+        return BoardToolResult.Ok(sb.ToString());
+    }
+
+    public static BoardToolResult Records(DoctorRecordsDto d, string? search, string? town, string? source)
+    {
+        IEnumerable<DoctorRecordRowDto> rows = d.Rows;
+        if (!string.IsNullOrWhiteSpace(source)) rows = rows.Where(r => string.Equals(r.Source, source.Trim(), StringComparison.OrdinalIgnoreCase));
+        var t = DoctorRecordRules.Town(town);
+        if (t != null) rows = rows.Where(r => string.Equals(r.Town, t, StringComparison.OrdinalIgnoreCase));
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var q = search.Trim().ToLowerInvariant();
+            var qd = new string(q.Where(char.IsDigit).ToArray());
+            rows = rows.Where(r => new[] { r.Name, r.Qualifications, r.Speciality, r.Clinic, r.Address, r.Town, r.Pincode }.Any(v => v != null && v.ToLowerInvariant().Contains(q))
+                || (qd.Length >= 4 && r.Phone != null && new string(r.Phone.Where(char.IsDigit).ToArray()).Contains(qd)));
+        }
+        var list = rows.ToList();
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("Sheet: " + string.Join(", ", d.Counts.Where(c => c.Key != "All").Select(c => $"{(d.Sources.TryGetValue(c.Key, out var l) ? l : c.Key)} {c.Value}")) + $"; {d.Counts.GetValueOrDefault("All")} rows in all.");
+        sb.AppendLine($"{list.Count} row(s) match" + (list.Count > 100 ? ", first 100:" : ":"));
+        foreach (var r in list.Take(100))
+        {
+            var name = r.Name ?? "(Google place; details shown only in the call list)";
+            var parts = new[] { r.Qualifications, r.Speciality, r.Clinic, r.Address, r.Town, r.Pincode, r.Phone }.Where(v => !string.IsNullOrWhiteSpace(v));
+            sb.AppendLine($"- {name} · {string.Join(" · ", parts)} · {r.SourceLabel} · {r.StatusLabel}" + (r.Gaps.Count > 0 ? $" · page lacks: {string.Join(", ", r.Gaps)}" : string.Empty)
+                + (r.Note != null ? $" · note: {r.Note}" : string.Empty) + $" · {r.Id}");
+        }
         return BoardToolResult.Ok(sb.ToString());
     }
 

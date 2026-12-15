@@ -401,3 +401,75 @@ public class GoogleDoctorSearchRequest
 {
     public string Town { get; set; } = string.Empty;
 }
+
+/// <summary>One row of Doctor Dekho → Doctor records (script 55).</summary>
+public class DoctorRecordRowDto
+{
+    /// <summary>dd:{doctorKey} for Doctor Dekho and unclaimed doctors, rec:{guid} for rows the team typed, g:{placeId} for Google places.</summary>
+    public string Id { get; set; } = string.Empty;
+    /// <summary>DoctorDekho, Unclaimed, Call, Import, Manual or Google.</summary>
+    public string Source { get; set; } = string.Empty;
+    public string SourceLabel { get; set; } = string.Empty;
+    public string Kind { get; set; } = "Doctor";
+    /// <summary>Null for a Google place: its name is Google's, shown only when asked for.</summary>
+    public string? Name { get; set; }
+    public string? Qualifications { get; set; }
+    public string? Speciality { get; set; }
+    public string? Clinic { get; set; }
+    public string? Address { get; set; }
+    public string? Town { get; set; }
+    public string? Pincode { get; set; }
+    public string? Phone { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string StatusLabel { get; set; } = string.Empty;
+    /// <summary>What a Doctor Dekho page still lacks.</summary>
+    public List<string> Gaps { get; set; } = new();
+    public string? Note { get; set; }
+    public string? PlaceId { get; set; }
+    /// <summary>The doctor's page on Doctor Dekho, when there is one.</summary>
+    public string? PageUrl { get; set; }
+    /// <summary>True for rows the team typed in; Doctor Dekho doctors are changed in Unclaimed doctors or 1HMS, Google places in Found on Google.</summary>
+    public bool Editable { get; set; }
+    public string? UpdatedByName { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public class DoctorRecordsDto
+{
+    public List<DoctorRecordRowDto> Rows { get; set; } = new();
+    /// <summary>Rows by source, and All.</summary>
+    public Dictionary<string, int> Counts { get; set; } = new();
+    public Dictionary<string, string> Statuses { get; set; } = new();
+    public Dictionary<string, string> Sources { get; set; } = new();
+    /// <summary>False until Google:PlacesApiKey is set: Google places then show without their details.</summary>
+    public bool PlacesConfigured { get; set; }
+}
+
+public class DoctorRecordSave
+{
+    public string? Kind { get; set; }
+    public string? Name { get; set; }
+    public string? Qualifications { get; set; }
+    public string? Speciality { get; set; }
+    public string? Clinic { get; set; }
+    public string? Address { get; set; }
+    public string? Town { get; set; }
+    public string? Pincode { get; set; }
+    public string? Phone { get; set; }
+    /// <summary>The Google place the row was called from, when it was.</summary>
+    public string? PlaceId { get; set; }
+    public string? Status { get; set; }
+    public string? Note { get; set; }
+}
+
+public class DoctorRecordImport
+{
+    public List<DoctorRecordSave> Rows { get; set; } = new();
+}
+
+public class DoctorRecordImportDto
+{
+    public int Added { get; set; }
+    public int Same { get; set; }
+    public List<string> Problems { get; set; } = new();
+}

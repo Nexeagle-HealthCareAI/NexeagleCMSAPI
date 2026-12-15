@@ -121,6 +121,30 @@ public class WebsiteController : ControllerBase
     public async Task<IActionResult> GoogleDoctorSave([FromServices] IGoogleDoctorLeadService leads, string placeId, [FromBody] GoogleDoctorLeadSave save, CancellationToken ct) =>
         Reply(await leads.SaveAsync(Actor, placeId, save, false, ct));
 
+    [HttpGet("doctor-records")]
+    public async Task<IActionResult> DoctorRecords([FromServices] IDoctorRecordsService records, CancellationToken ct) =>
+        Data(await records.ListAsync(ct));
+
+    [HttpPost("doctor-records")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> DoctorRecordAdd([FromServices] IDoctorRecordsService records, [FromBody] DoctorRecordSave save, CancellationToken ct) =>
+        Reply(await records.SaveAsync(Actor, null, save, false, ct));
+
+    [HttpPut("doctor-records/{id:guid}")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> DoctorRecordUpdate([FromServices] IDoctorRecordsService records, Guid id, [FromBody] DoctorRecordSave save, CancellationToken ct) =>
+        Reply(await records.SaveAsync(Actor, id, save, false, ct));
+
+    [HttpPost("doctor-records/import")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> DoctorRecordImport([FromServices] IDoctorRecordsService records, [FromBody] DoctorRecordImport body, CancellationToken ct) =>
+        Reply(await records.ImportAsync(Actor, body.Rows, false, ct));
+
+    /// <summary>What Google shows for a place on the call list, for the call only: never saved or exported.</summary>
+    [HttpGet("doctor-records/google/{placeId}")]
+    public async Task<IActionResult> DoctorRecordGoogle([FromServices] IGoogleDoctorLeadService leads, string placeId, CancellationToken ct) =>
+        Data(await leads.PlaceAsync(placeId, ct));
+
     [HttpPost("doctors/refresh")]
     [HasPermission("website.edit")]
     public async Task<IActionResult> DoctorsRefresh([FromServices] IDoctorPresenceService doctors, CancellationToken ct)
