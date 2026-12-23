@@ -22,6 +22,9 @@ namespace CMSAPI.Hubs;
 /// list shows only chats that have messages. Before that every opened widget rang as a new chat and
 /// the list filled with empty ones. Sessions that never got a message are closed after a day.
 ///
+/// Messages are from a Guest, an Agent (a person in the CMS) or Vita (an AI reply that a team member sent
+/// through Claude and the CMS connector, LiveChatService). Once an Agent has replied in a chat, Vita does not.
+///
 /// Server -> guest events:  SessionJoined, LoadHistory, ReceiveMessage, SessionClosed, AgentStatus(bool online), AgentTyping
 /// Server -> agent events:  ActiveSessions, NewSession, SessionUpdate, SessionRemoved, GuestPresence(sessionId, online), GuestTyping(sessionId)
 ///
@@ -57,6 +60,12 @@ public class ChatHub : Hub
         Context.Items.TryGetValue(JoinedSessionKey, out var joined) && joined is Guid id ? id : null;
 
     public static bool AnyAgentOnline => !AgentConnections.IsEmpty;
+
+    /// <summary>Whether the visitor of a chat has the website open now (LiveChatService, for Claude).</summary>
+    public static bool IsGuestOnline(Guid sessionId) => GuestConnections.TryGetValue(sessionId, out var n) && n > 0;
+
+    /// <summary>The summary agents get for a chat (also sent when Vita answers a visitor's first message).</summary>
+    public static object Summary(SupportSession s, (string Text, DateTime At, string SenderType)? last) => ToSummary(s, last, IsGuestOnline(s.SessionId));
 
     // ── Guests ────────────────────────────────────────────────────────────────────────────────────
 

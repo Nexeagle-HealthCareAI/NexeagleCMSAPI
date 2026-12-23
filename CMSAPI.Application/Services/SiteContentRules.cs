@@ -85,7 +85,7 @@ public static class SiteContentRules
                         if (type == null) return (null, $"Say what kind of place {name} is, such as Hospital or Nursing home.");
                         var url = T(i.Url, 400); var logo = T(i.Logo, 400);
                         if (!LinkOk(url)) return (null, $"The link for {name} must start with https://.");
-                        if (!LinkOk(logo)) return (null, $"The logo for {name} must be a picture on the site (/assets/…) or start with https://.");
+                        if (logo != null && !Regex.IsMatch(logo, @"^/assets/[A-Za-z0-9._/-]+\.(png|jpe?g|webp|svg)$")) return (null, $"The logo for {name} must be a picture already on the site, like /assets/sparsh_logo_resized.png. Leave it empty to show initials.");
                         var id = CareerRules.Slug(T(i.Id, 60) ?? name);
                         if (id.Length == 0 || items.Any(x => x.Id == id)) id = $"{id}-{items.Count + 1}".Trim('-');
                         items.Add(new SiteCustomer
