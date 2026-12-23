@@ -63,6 +63,7 @@ public class CmsDbContext : DbContext
     public DbSet<WaConnection> WaConnections => Set<WaConnection>();
     public DbSet<WaAutoRulesRow> WaAutoRules => Set<WaAutoRulesRow>();
     public DbSet<DriveSettings> DriveSettings => Set<DriveSettings>();
+    public DbSet<ContentConsent> ContentConsents => Set<ContentConsent>();
     public DbSet<DriveLink> DriveLinks => Set<DriveLink>();
     public DbSet<DriveJoin> DriveJoins => Set<DriveJoin>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
@@ -1081,6 +1082,7 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Mode).HasMaxLength(10);
             e.Property(x => x.Status).HasMaxLength(20);
             e.Property(x => x.PostUrl).HasMaxLength(500);
+            e.Property(x => x.ResultsBy).HasMaxLength(200);
             e.HasIndex(x => new { x.ContentId, x.Platform }).IsUnique();
             e.HasIndex(x => x.ScheduledAt);
             e.HasOne<KeywordContent>().WithMany().HasForeignKey(x => x.ContentId).OnDelete(DeleteBehavior.Cascade);
@@ -1216,6 +1218,19 @@ public class CmsDbContext : DbContext
             e.HasIndex(x => new { x.Site, x.Path }).IsUnique();
         });
         // Brand Studio (46_CMSDatabase_Brand_Studio.sql)
+        b.Entity<ContentConsent>(e =>
+        {
+            e.ToTable("ContentConsents");
+            e.HasKey(x => x.ConsentId);
+            e.Property(x => x.ConsentId).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.OtherNames).HasMaxLength(400);
+            e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Covers).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Notes).HasMaxLength(1000);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
         b.Entity<DriveSettings>(e =>
         {
             e.ToTable("DriveSettings");

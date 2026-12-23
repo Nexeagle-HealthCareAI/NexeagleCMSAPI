@@ -1,5 +1,6 @@
 using CMSAPI.Application.Interfaces;
 using CMSAPI.Application.Models;
+using CMSAPI.Application.Services;
 using CMSAPI.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using R = CMSAPI.Application.Models.ContentPlannerRules;
@@ -195,6 +196,13 @@ public class ContentPlannerService : IContentPlannerService
             if (!R.ChannelStatuses.Contains(status)) return Fail<PlannerPieceDto>(400, "A platform's status is one of " + string.Join(", ", R.ChannelStatuses) + ".");
             if (status == "posted") return Fail<PlannerPieceDto>(400, "A platform is marked posted with its post's link, not here.");
             wanted.Add((platform, at, mode, status));
+        }
+
+        // The playbook's guardrails stop approval: a partner named without consent, patient details, promises.
+        if (wanted.Any(w => w.Status is "approved" or "scheduled"))
+        {
+            var checks = ContentGuardrails.Check(title + "\n" + mainText, await ContentOpsService.ConsentListAsync(_db, ct), R.IndiaDay(_now()), recording);
+            if (!checks.Ok) return Fail<PlannerPieceDto>(400, "Not approved: " + checks.Must[0]);
         }
 
         var now = _now();

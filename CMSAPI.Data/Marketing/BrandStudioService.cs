@@ -129,6 +129,12 @@ public class BrandStudioService : IBrandStudioService
                 ApprovedBy = answer.ApprovedByName, ApprovedAt = answer.ApprovedAt, UpdatedAt = answer.UpdatedAt, Must = check.Must, Should = check.Should,
             };
             if (q.IsHealth && string.IsNullOrWhiteSpace(answer.SourcesText)) a.Should.Add("Name where the facts come from.");
+            if (q.Brand == "nexeagle")
+            {
+                var g = ContentGuardrails.Check(answer.Body, await ContentOpsService.ConsentListAsync(_db), DateOnly.FromDateTime(_now().AddHours(5.5)));
+                a.Must.AddRange(g.Must);
+                a.Should.AddRange(g.Should);
+            }
         }
 
         var out_ = new List<StudioPieceDto>();
@@ -341,6 +347,11 @@ public class BrandStudioService : IBrandStudioService
         {
             var check = StudioRules.CheckAnswer(a.Body, q.IsHealth);
             if (!check.Ok) return No<StudioDetailDto>(400, check.Must[0]);
+            if (q.Brand == "nexeagle")
+            {
+                var g = ContentGuardrails.Check(a.Body, await ContentOpsService.ConsentListAsync(_db), DateOnly.FromDateTime(now.AddHours(5.5)));
+                if (!g.Ok) return No<StudioDetailDto>(400, g.Must[0]);
+            }
             a.Status = "Approved";
             a.ApprovedByUserId = actor.UserId;
             a.ApprovedByName = actor.Name;

@@ -274,6 +274,9 @@ builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Appli
 builder.Services.AddScoped<IContentPlannerService, CMSAPI.Data.Marketing.ContentPlannerService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.ContentPlannerTools>();
 builder.Services.AddScoped<IDriveService, CMSAPI.Data.Marketing.DriveService>();
+builder.Services.AddScoped<IContentOpsService, CMSAPI.Data.Marketing.ContentOpsService>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.ContentOpsTools>();
+builder.Services.AddHostedService<CMSAPI.Services.ContentComposeSyncWorker>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.DriveTools>();
 // Docs tab: uploaded files go to the S3-compatible store (MinIO / E2E Object Storage) when all three
 // settings are there; without them pages still work and uploads are refused with a clear message.
