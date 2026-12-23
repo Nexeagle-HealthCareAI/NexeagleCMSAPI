@@ -74,3 +74,16 @@ public class CareerApplicationNote
     public string ByName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
 }
+
+/// <summary>One section of a site's content, written in the CMS (script 57). Draft is the team's work; Published is what the site shows.</summary>
+public class SiteContentSection
+{
+    public string Site { get; set; } = string.Empty;
+    public string SectionKey { get; set; } = string.Empty;
+    public string? DraftJson { get; set; }
+    public string? DraftByName { get; set; }
+    public DateTime? DraftAt { get; set; }
+    public string? PublishedJson { get; set; }
+    public string? PublishedByName { get; set; }
+    public DateTime? PublishedAt { get; set; }
+}
