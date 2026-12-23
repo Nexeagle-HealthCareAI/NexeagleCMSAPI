@@ -159,6 +159,12 @@ public class MinioDocFileStore : IDocFileStore
         _ => new DocStorageException($"The file store at {_host} refused the file ({ex.ErrorCode ?? ((int)ex.StatusCode).ToString()}).", ex),
     };
 
+    public async Task DeleteAsync(string key)
+    {
+        try { await _s3.DeleteObjectAsync(_bucket, _folder + key); }
+        catch (AmazonS3Exception ex) { throw new DocStorageException($"The file could not be removed from the file store ({ex.ErrorCode}).", ex); }
+    }
+
     public async Task<Stream> OpenAsync(string key)
     {
         try

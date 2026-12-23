@@ -182,6 +182,8 @@ builder.Services.AddScoped<ISocialAutoService, CMSAPI.Data.Social.SocialAutoServ
 builder.Services.AddScoped<IBrandStudioService, CMSAPI.Data.Marketing.BrandStudioService>();
 builder.Services.AddScoped<IGoogleReviewsService, CMSAPI.Data.Google.GoogleReviewsService>();
 builder.Services.AddScoped<IDoctorPresenceService, CMSAPI.Data.Website.DoctorPresenceService>();
+builder.Services.AddScoped<ICareersService, CMSAPI.Data.Website.CareersService>();
+builder.Services.AddScoped<ISiteContentService, CMSAPI.Data.Website.SiteContentService>();
 builder.Services.AddScoped<IGoogleDoctorLeadService, CMSAPI.Data.Website.GoogleDoctorLeadService>();
 builder.Services.AddScoped<IDoctorRecordsService, CMSAPI.Data.Website.DoctorRecordsService>();
 builder.Services.AddScoped<ISeoProgressService, CMSAPI.Data.Website.SeoProgressService>();
@@ -219,6 +221,9 @@ builder.Services.AddScoped<IDoctorRepository, DoctorRepository>();
 builder.Services.AddScoped<IInsightsRepository, InsightsRepository>();
 builder.Services.AddScoped<IWhatsAppBotStore, CMSAPI.Data.Services.SqlWhatsAppBotStore>();
 builder.Services.AddScoped<IWhatsAppInsightsService, CMSAPI.Data.Services.WhatsAppInsightsService>();
+// Bot health page: the bot's LLM call log (same database as the Insights page above), read only.
+builder.Services.AddScoped<IBotCallLogStore, CMSAPI.Data.Services.SqlBotCallLogStore>();
+builder.Services.AddScoped<IBotObservabilityService, CMSAPI.Data.Services.BotObservabilityService>();
 builder.Services.AddScoped<ISearchInsightsService, CMSAPI.Data.Services.SearchInsightsService>();
 builder.Services.AddScoped<IAppointmentInsightsService, CMSAPI.Data.Services.AppointmentInsightsService>();
 builder.Services.AddScoped<IMarketingRepository, MarketingRepository>();

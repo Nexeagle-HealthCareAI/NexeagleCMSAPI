@@ -10,6 +10,8 @@ public interface IDocFileStore
     bool IsConfigured { get; }
     Task SaveAsync(string key, Stream content, string contentType);
     Task<Stream> OpenAsync(string key);
+    /// <summary>Removes a file. A store that cannot remove files keeps it (careers clean-up after 12 months uses this).</summary>
+    Task DeleteAsync(string key) => Task.CompletedTask;
 }
 
 /// <summary>
