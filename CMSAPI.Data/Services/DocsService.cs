@@ -303,7 +303,7 @@ public class DocsService : IDocsService
                 .OrderByDescending(v => v.VersionNumber)
                 .FirstOrDefaultAsync();
             var keep = !string.IsNullOrEmpty(doc.Content)
-                && (last == null || now - last.CreatedAt > PageVersionGap || doc.UpdatedByUserId != actor.UserId);
+                && (actor.ViaClaude || last == null || now - last.CreatedAt > PageVersionGap || doc.UpdatedByUserId != actor.UserId);
             if (keep)
             {
                 _db.DocVersions.Add(new DocVersion
@@ -840,6 +840,7 @@ public class DocsService : IDocsService
 
     private void Log(Guid? documentId, Guid? folderId, DocsActor actor, string action, string? detail)
     {
+        if (actor.ViaClaude) detail = string.IsNullOrEmpty(detail) ? "via Claude" : detail + " (via Claude)";
         _db.DocAccessLogs.Add(new DocAccessLog
         {
             LogId = Guid.NewGuid(),

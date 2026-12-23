@@ -12,6 +12,11 @@ public class DocsActor
     public bool CanDelete { get; set; }
     /// <summary>docs.sensitive: opens every restricted folder and manages who else may.</summary>
     public bool CanSensitive { get; set; }
+    /// <summary>
+    /// The person is working through Claude (DocsTools). The Docs log marks what they do "via Claude", and every
+    /// page save keeps the text before it as a version. Never set from the web app.
+    /// </summary>
+    public bool ViaClaude { get; set; }
 }
 
 public static class DocsRules
