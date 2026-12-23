@@ -1221,6 +1221,9 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Question).HasMaxLength(300).IsRequired();
             e.Property(x => x.Normalized).HasMaxLength(300).IsRequired();
             e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Pillar).HasMaxLength(20);
+            e.Property(x => x.Voice).HasMaxLength(20);
             e.HasIndex(x => new { x.Brand, x.Normalized }).IsUnique();
         });
         b.Entity<BrandAnswer>(e =>

@@ -13,6 +13,10 @@ public interface IBrandStudioService
     Task<WorkResult<StudioListDto>> QuestionsAsync(StudioActor actor, string brand, string? status, string? search);
     Task<WorkResult<StudioDetailDto>> QuestionAsync(StudioActor actor, Guid questionId);
     Task<WorkResult<StudioQuestionDto>> AddAsync(StudioActor actor, StudioAddRequest request);
+    /// <summary>Pillar, series, voice and week of a question or idea.</summary>
+    Task<WorkResult<StudioDetailDto>> SavePlanAsync(StudioActor actor, Guid questionId, StudioPlanFields fields);
+    /// <summary>Makes or updates its Content Planner piece (needs keywords.edit as well). Nothing is posted.</summary>
+    Task<WorkResult<StudioDetailDto>> ToPlannerAsync(StudioActor actor, Guid questionId, IContentPlannerService planner);
     Task<WorkResult<StudioQuestionDto>> SkipAsync(StudioActor actor, Guid questionId, string? reason, bool skip);
     Task<WorkResult<StudioDetailDto>> SaveAnswerAsync(StudioActor actor, Guid questionId, StudioAnswerSave request);
     Task<WorkResult<StudioDetailDto>> ReviewAsync(StudioActor actor, Guid questionId, StudioReviewRequest request);

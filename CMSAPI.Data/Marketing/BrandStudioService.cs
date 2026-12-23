@@ -39,12 +39,32 @@ public class BrandStudioService : IBrandStudioService
     private static List<string> Split(string sources) =>
         sources.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
 
-    private static StudioQuestionDto Dto(BrandQuestion q, List<BrandPiece> pieces) => new()
+    private static StudioQuestionDto Dto(BrandQuestion q, List<BrandPiece> pieces, IReadOnlyDictionary<Guid, string>? series = null) => new()
     {
         QuestionId = q.QuestionId, Brand = q.Brand, Question = q.Question, Language = q.Language, IsHealth = q.IsHealth, Sources = Split(q.Sources),
         Searches = q.Searches, Asked = q.Asked, Score = q.Score, Status = q.Status, SkipReason = q.SkipReason, UpdatedAt = q.UpdatedAt,
+        Kind = q.Kind, Pillar = q.Pillar, SeriesId = q.SeriesId, Voice = q.Voice, WeekStart = q.WeekStart, ContentId = q.ContentId,
+        SeriesName = q.SeriesId is { } sid && series != null && series.TryGetValue(sid, out var sn) ? sn : null,
         Pieces = pieces.Count(p => p.Status != "Skipped"), Posted = pieces.Count(p => p.Status is "Posted" or "InCompose"),
     };
+
+    private async Task<Dictionary<Guid, string>> SeriesNamesAsync() =>
+        await _db.ContentSeries.AsNoTracking().ToDictionaryAsync(x => x.SeriesId, x => x.Name);
+
+    /// <summary>Checks pillar, series, voice and week and writes them on the row; null when they are fine.</summary>
+    private async Task<string?> ApplyPlanAsync(BrandQuestion q, StudioPlanFields f)
+    {
+        var pillar = string.IsNullOrWhiteSpace(f.Pillar) ? null : f.Pillar.Trim().ToLowerInvariant();
+        if (pillar != null && !StudioRules.Pillars.Contains(pillar)) return "Pillar is one of " + string.Join(", ", StudioRules.Pillars) + ".";
+        var voice = string.IsNullOrWhiteSpace(f.Voice) ? null : f.Voice.Trim().ToLowerInvariant();
+        if (voice != null && !StudioRules.Voices.Contains(voice)) return "Voice is one of " + string.Join(", ", StudioRules.Voices) + ".";
+        if (f.SeriesId is { } sid && !await _db.ContentSeries.AnyAsync(x => x.SeriesId == sid)) return "That series is not in the Content Planner.";
+        q.Pillar = pillar;
+        q.Voice = voice;
+        q.SeriesId = f.SeriesId;
+        q.WeekStart = f.WeekStart is { } d ? d.AddDays(-(((int)d.DayOfWeek + 6) % 7)) : null;
+        return null;
+    }
 
     /// <summary>Who may approve this answer: a doctor or editor for Doctor Dekho health answers, a manager for the rest.</summary>
     private static bool MayApprove(StudioActor a, BrandQuestion q) => !a.ViaClaude && (q.IsHealth ? a.CanApproveHealth : a.CanApprove || a.CanApproveHealth);
@@ -71,9 +91,10 @@ public class BrandStudioService : IBrandStudioService
         var list = rows.OrderByDescending(q => q.Status == "Review").ThenByDescending(q => q.Score).ThenByDescending(q => q.UpdatedAt).Take(300).ToList();
         var ids = list.Select(q => q.QuestionId).ToList();
         var pieces = await _db.BrandPieces.AsNoTracking().Where(p => ids.Contains(p.QuestionId)).ToListAsync();
+        var series = await SeriesNamesAsync();
         return WorkResult<StudioListDto>.Success(new StudioListDto
         {
-            Items = list.Select(q => Dto(q, pieces.Where(p => p.QuestionId == q.QuestionId).ToList())).ToList(),
+            Items = list.Select(q => Dto(q, pieces.Where(p => p.QuestionId == q.QuestionId).ToList(), series)).ToList(),
             Counts = counts,
             RefreshedAt = all.Where(q => q.AddedByName == null).Select(q => (DateTime?)q.UpdatedAt).Max(),
         });
@@ -111,20 +132,22 @@ public class BrandStudioService : IBrandStudioService
         }
 
         var out_ = new List<StudioPieceDto>();
-        foreach (var c in StudioRules.Channels)
+        foreach (var c in StudioRules.ChannelsFor(q.Brand))
         {
             var p = pieces.FirstOrDefault(x => x.Channel == c.Id);
-            var (heads, descs) = StudioRules.ReadExtra(p?.ExtraJson);
+            var extra = StudioRules.ReadAll(p?.ExtraJson, p?.Title, p?.Body ?? string.Empty);
+            var (heads, descs) = (extra.Headlines, extra.Descriptions);
             var dto = new StudioPieceDto
             {
                 PieceId = p?.PieceId, Channel = c.Id, Label = c.Label, Way = c.Way, Max = c.Max, TitleMax = c.TitleMax, Hint = c.Hint,
-                Title = p?.Title, Body = p?.Body ?? string.Empty, Headlines = heads, Descriptions = descs, Status = p?.Status ?? "None",
+                Title = p?.Title, Body = p?.Body ?? string.Empty, Headlines = heads, Descriptions = descs, Tags = extra.Tags, Caption = extra.Caption,
+                Status = p?.Status ?? "None",
                 SocialDraftId = p?.SocialDraftId, PostedUrl = p?.PostedUrl, PostedAt = p?.PostedAt, PostedBy = p?.PostedByName, Error = p?.Error,
                 WrittenBy = p?.WrittenByName,
             };
             if (p != null)
             {
-                var check = StudioRules.CheckPiece(c.Id, new StudioRules.Piece { Title = p.Title, Body = p.Body, Headlines = heads, Descriptions = descs }, q.IsHealth);
+                var check = StudioRules.CheckPiece(c.Id, extra, q.IsHealth);
                 dto.Must = check.Must;
                 dto.Should = check.Should;
             }
@@ -133,7 +156,7 @@ public class BrandStudioService : IBrandStudioService
 
         return new StudioDetailDto
         {
-            Question = Dto(q, pieces), Link = Link(q), Related = related, Guidance = StudioRules.Guidance(q.IsHealth), Answer = a, Pieces = out_,
+            Question = Dto(q, pieces, await SeriesNamesAsync()), Link = Link(q), Related = related, Guidance = StudioRules.Guidance(q.IsHealth), Answer = a, Pieces = out_,
             CanApprove = MayApprove(actor, q), CanPost = MayApprove(actor, q),
         };
     }
@@ -148,27 +171,88 @@ public class BrandStudioService : IBrandStudioService
     {
         if (!actor.CanWrite) return No<StudioQuestionDto>(403, "Adding questions needs \"Write in Brand Studio\".");
         if (!StudioRules.Brands.Contains(request.Brand)) return No<StudioQuestionDto>(400, "Choose Doctor Dekho or NexEagle.");
+        var kind = string.IsNullOrWhiteSpace(request.Kind) ? "question" : request.Kind.Trim().ToLowerInvariant();
+        if (!StudioRules.Kinds.Contains(kind)) return No<StudioQuestionDto>(400, "Kind is question or idea.");
+        var what = kind == "idea" ? "idea" : "question";
         var text = (request.Question ?? string.Empty).Trim();
-        if (text.Length < 8) return No<StudioQuestionDto>(400, "Write the question.");
-        if (text.Length > 300) return No<StudioQuestionDto>(400, "A question can be at most 300 characters.");
+        if (text.Length < 8) return No<StudioQuestionDto>(400, $"Write the {what}.");
+        if (text.Length > 300) return No<StudioQuestionDto>(400, $"A {what} can be at most 300 characters.");
         var norm = StudioRules.Normalize(text);
         var found = await _db.BrandQuestions.FirstOrDefaultAsync(q => q.Brand == request.Brand && q.Normalized == norm);
         var now = _now();
         if (found != null)
         {
             if (found.Status == "Skipped") { found.Status = "New"; found.SkipReason = null; found.UpdatedAt = now; await _db.SaveChangesAsync(); }
-            return WorkResult<StudioQuestionDto>.Success(Dto(found, new()), "This question is already in the bank.");
+            return WorkResult<StudioQuestionDto>.Success(Dto(found, new(), await SeriesNamesAsync()), $"This {(found.Kind == "idea" ? "idea" : "question")} is already in the bank.");
         }
         var row = new BrandQuestion
         {
-            QuestionId = Guid.NewGuid(), Brand = request.Brand, Question = StudioRules.Display(text), Normalized = norm,
+            QuestionId = Guid.NewGuid(), Brand = request.Brand, Kind = kind,
+            Question = kind == "idea" ? StudioRules.DisplayIdea(text) : StudioRules.Display(text), Normalized = norm,
             Language = Regex.IsMatch(text, @"\p{IsDevanagari}") ? "hi" : "en",
-            IsHealth = StudioRules.IsHealth(request.Brand, text), Sources = "team", Score = 0, Status = "New",
+            IsHealth = StudioRules.IsHealth(request.Brand, text), Sources = actor.ViaClaude ? "claude" : "team", Score = 0, Status = "New",
             AddedByName = actor.ViaClaude ? actor.Name + " (via Claude)" : actor.Name, CreatedAt = now, UpdatedAt = now,
         };
+        var bad = await ApplyPlanAsync(row, request);
+        if (bad != null) return No<StudioQuestionDto>(400, bad);
         _db.BrandQuestions.Add(row);
         await _db.SaveChangesAsync();
-        return WorkResult<StudioQuestionDto>.Success(Dto(row, new()), "Added.");
+        return WorkResult<StudioQuestionDto>.Success(Dto(row, new(), await SeriesNamesAsync()), "Added.");
+    }
+
+    public async Task<WorkResult<StudioDetailDto>> SavePlanAsync(StudioActor actor, Guid questionId, StudioPlanFields fields)
+    {
+        if (!actor.CanWrite) return No<StudioDetailDto>(403, "This needs \"Write in Brand Studio\".");
+        var q = await _db.BrandQuestions.FirstOrDefaultAsync(x => x.QuestionId == questionId);
+        if (q == null) return No<StudioDetailDto>(404, "This question does not exist.");
+        var bad = await ApplyPlanAsync(q, fields);
+        if (bad != null) return No<StudioDetailDto>(400, bad);
+        q.UpdatedAt = _now();
+        await _db.SaveChangesAsync();
+        return WorkResult<StudioDetailDto>.Success(await DetailAsync(actor, q), "Saved.");
+    }
+
+    /// <summary>
+    /// Makes (or updates) the Content Planner piece for this question or idea: title, pillar, series, voice and week, the
+    /// answer as its main text, and a platform for each channel with a post written. Times and statuses already set in
+    /// the planner are kept; a new platform has no time yet. Nothing is posted.
+    /// </summary>
+    public async Task<WorkResult<StudioDetailDto>> ToPlannerAsync(StudioActor actor, Guid questionId, IContentPlannerService planner)
+    {
+        if (!actor.CanWrite) return No<StudioDetailDto>(403, "This needs \"Write in Brand Studio\".");
+        if (!actor.CanPlan) return No<StudioDetailDto>(403, "Adding to the Content Planner needs \"Edit keywords\".");
+        var q = await _db.BrandQuestions.FirstOrDefaultAsync(x => x.QuestionId == questionId);
+        if (q == null) return No<StudioDetailDto>(404, "This question does not exist.");
+        var answer = await _db.BrandAnswers.AsNoTracking().FirstOrDefaultAsync(a => a.QuestionId == questionId);
+        var written = await _db.BrandPieces.AsNoTracking().Where(p => p.QuestionId == questionId && p.Status != "Skipped").Select(p => p.Channel).ToListAsync();
+        var platforms = written.Select(StudioRules.PlannerPlatform).Where(p => p != null).Select(p => p!).Distinct().ToList();
+        var who = new ContentActor { UserId = actor.UserId, CanEdit = true, ViaClaude = actor.ViaClaude };
+
+        PlannerPieceDto? old = null;
+        if (q.ContentId is { } cid)
+        {
+            var r = await planner.PieceAsync(cid);
+            if (r.Ok) old = r.Data;
+        }
+        var channels = new List<PlannerChannelSave>();
+        if (old != null)
+            channels.AddRange(old.Channels.Select(c => new PlannerChannelSave { Platform = c.Platform, When = c.When, Mode = c.Mode, Status = c.Status == "posted" ? null : c.Status }));
+        foreach (var p in platforms.Where(p => old == null || old.Channels.All(c => c.Platform != p)))
+            channels.Add(new PlannerChannelSave { Platform = p });
+
+        var save = new PlannerPieceSave
+        {
+            Site = q.Brand, Kind = old == null ? "social" : null, Title = q.Question, Stage = old == null ? (answer == null ? "idea" : "writing") : null,
+            Pillar = q.Pillar ?? old?.Pillar, SeriesId = q.SeriesId ?? old?.SeriesId, Voice = q.Voice ?? old?.Voice, WeekStart = q.WeekStart ?? old?.WeekStart,
+            MainText = answer?.Body ?? old?.MainText, RecordingNote = old?.RecordingNote, OwnerUserId = old?.OwnerUserId, DueDate = old?.DueDate,
+            Channels = channels,
+        };
+        var saved = await planner.SavePieceAsync(who, old?.ContentId, save);
+        if (!saved.Ok) return No<StudioDetailDto>(saved.Status, saved.Message ?? "The Content Planner did not take it.");
+        q.ContentId = saved.Data!.ContentId;
+        q.UpdatedAt = _now();
+        await _db.SaveChangesAsync();
+        return WorkResult<StudioDetailDto>.Success(await DetailAsync(actor, q), old == null ? "Added to the Content Planner." : "Updated in the Content Planner.");
     }
 
     public async Task<WorkResult<StudioQuestionDto>> SkipAsync(StudioActor actor, Guid questionId, string? reason, bool skip)
@@ -287,15 +371,19 @@ public class BrandStudioService : IBrandStudioService
         if (c == null) return No<StudioDetailDto>(404, "There is no such channel.");
         var q = await _db.BrandQuestions.FirstOrDefaultAsync(x => x.QuestionId == questionId);
         if (q == null) return No<StudioDetailDto>(404, "This question does not exist.");
+        if (!c.For(q.Brand)) return No<StudioDetailDto>(400, $"{c.Label} is not a channel for this brand.");
         var x = new StudioRules.Piece
         {
             Title = request.Title?.Trim(), Body = (request.Body ?? string.Empty).Trim(),
-            Headlines = request.Headlines ?? new(), Descriptions = request.Descriptions ?? new(),
+            Headlines = channel == "googleads" ? request.Headlines ?? new() : new(), Descriptions = channel == "googleads" ? request.Descriptions ?? new() : new(),
+            Tags = channel == "ytvideo" ? request.Tags ?? new() : new(), Caption = channel == "reel" ? request.Caption?.Trim() : null,
         };
         // Only the hard limits stop a save; the rest show as checks and stop sending.
         if (x.Body.Length > c.Max && channel != "googleads") return No<StudioDetailDto>(400, $"{c.Label} takes at most {c.Max:N0} characters here.");
         if (x.Title?.Length > 300) return No<StudioDetailDto>(400, "The title is too long.");
         if (x.Headlines.Count > 15 || x.Descriptions.Count > 4) return No<StudioDetailDto>(400, "Too many headlines or descriptions.");
+        if (x.Tags.Count > 50) return No<StudioDetailDto>(400, "Too many tags.");
+        if (x.Caption?.Length > 3000) return No<StudioDetailDto>(400, "The caption is too long.");
 
         var now = _now();
         var p = await _db.BrandPieces.FirstOrDefaultAsync(r => r.QuestionId == questionId && r.Channel == channel);
@@ -308,7 +396,7 @@ public class BrandStudioService : IBrandStudioService
         p.Title = c.TitleMax > 0 && !string.IsNullOrWhiteSpace(x.Title) ? x.Title : null;
         p.Body = channel == "googleads" ? string.Join("\n", x.Headlines.Concat(x.Descriptions).Select(h => h.Trim()).Where(h => h.Length > 0)) : x.Body;
         if (p.Body.Length > 4000) p.Body = p.Body[..4000];
-        p.ExtraJson = channel == "googleads" ? StudioRules.WriteExtra(x) : null;
+        p.ExtraJson = channel is "googleads" or "ytvideo" or "reel" ? StudioRules.WriteExtra(x) : null;
         if (p.Status is "Skipped" or "Failed") { p.Status = "Draft"; p.Error = null; }
         p.WrittenByName = actor.ViaClaude ? actor.Name + " (via Claude)" : actor.Name;
         p.UpdatedAt = now;
@@ -576,7 +664,7 @@ public class BrandStudioService : IBrandStudioService
             }
 
             // Questions the team added: keep the enquiry count fresh too.
-            foreach (var row in bank.Values.Where(r => r.KeywordId == null))
+            foreach (var row in bank.Values.Where(r => r.KeywordId == null && r.Kind == "question"))
             {
                 var asked = mine.Count(t => StudioRules.Matches(StudioRules.MatchWords(row.Normalized), t));
                 if (asked == row.Asked) continue;

@@ -20,8 +20,13 @@ namespace CMSAPI.Controllers;
 public class BrandStudioController : ControllerBase
 {
     private readonly IBrandStudioService _studio;
+    private readonly IContentPlannerService _planner;
 
-    public BrandStudioController(IBrandStudioService studio) => _studio = studio;
+    public BrandStudioController(IBrandStudioService studio, IContentPlannerService planner)
+    {
+        _studio = studio;
+        _planner = planner;
+    }
 
     private bool Has(string permission) => User.HasClaim(PermissionConstants.ClaimType, permission);
 
@@ -32,6 +37,7 @@ public class BrandStudioController : ControllerBase
         CanWrite = Has("brand.write"),
         CanApprove = Has("brand.approve"),
         CanApproveHealth = Has("brand.health"),
+        CanPlan = Has("keywords.edit"),
     };
 
     private IActionResult Reply<T>(WorkResult<T> result) => result.Ok
@@ -47,6 +53,12 @@ public class BrandStudioController : ControllerBase
 
     [HttpGet("questions/{id:guid}")]
     public async Task<IActionResult> Question(Guid id) => Reply(await _studio.QuestionAsync(Actor, id));
+
+    [HttpPut("questions/{id:guid}/plan")]
+    public async Task<IActionResult> SavePlan(Guid id, [FromBody] StudioPlanFields request) => Reply(await _studio.SavePlanAsync(Actor, id, request));
+
+    [HttpPost("questions/{id:guid}/planner")]
+    public async Task<IActionResult> ToPlanner(Guid id) => Reply(await _studio.ToPlannerAsync(Actor, id, _planner));
 
     [HttpPost("questions/{id:guid}/skip")]
     public async Task<IActionResult> Skip(Guid id, [FromBody] StudioSkipRequest request) => Reply(await _studio.SkipAsync(Actor, id, request.Reason, true));

@@ -89,6 +89,7 @@ public class BrandStudioTests
         public StudioActor? Last;
         public StudioAnswerSave? Answer;
         public StudioPieceSave? Piece;
+        public StudioAddRequest? Added;
         private static StudioDetailDto Detail() => new()
         {
             Question = new StudioQuestionDto { QuestionId = Guid.Empty, Brand = "doctordekho", Question = "Kidney stone ka ilaj?", IsHealth = true, Status = "Writing" },
@@ -106,8 +107,18 @@ public class BrandStudioTests
             }));
         }
         public Task<WorkResult<StudioDetailDto>> QuestionAsync(StudioActor actor, Guid questionId) => Task.FromResult(WorkResult<StudioDetailDto>.Success(Detail()));
-        public Task<WorkResult<StudioQuestionDto>> AddAsync(StudioActor actor, StudioAddRequest request) =>
-            Task.FromResult(WorkResult<StudioQuestionDto>.Success(new StudioQuestionDto { Question = StudioRules.Display(request.Question) }, "Added."));
+        public Task<WorkResult<StudioQuestionDto>> AddAsync(StudioActor actor, StudioAddRequest request)
+        {
+            Last = actor;
+            Added = request;
+            return Task.FromResult(WorkResult<StudioQuestionDto>.Success(new StudioQuestionDto
+            {
+                Question = request.Kind == "idea" ? StudioRules.DisplayIdea(request.Question) : StudioRules.Display(request.Question),
+                Kind = request.Kind ?? "question", Pillar = request.Pillar, Voice = request.Voice, WeekStart = request.WeekStart,
+            }, "Added."));
+        }
+        public Task<WorkResult<StudioDetailDto>> SavePlanAsync(StudioActor actor, Guid questionId, StudioPlanFields fields) => throw new NotSupportedException();
+        public Task<WorkResult<StudioDetailDto>> ToPlannerAsync(StudioActor actor, Guid questionId, IContentPlannerService planner) => throw new NotSupportedException();
         public Task<WorkResult<StudioQuestionDto>> SkipAsync(StudioActor actor, Guid questionId, string? reason, bool skip) => throw new NotSupportedException();
         public Task<WorkResult<StudioDetailDto>> SaveAnswerAsync(StudioActor actor, Guid questionId, StudioAnswerSave request)
         {
@@ -126,6 +137,73 @@ public class BrandStudioTests
         public Task<WorkResult<StudioDetailDto>> MarkAsync(StudioActor actor, Guid questionId, string channel, string? url, bool skip) => throw new NotSupportedException();
         public Task<WorkResult<List<StudioPostedItem>>> PostedAsync(string? brand, int take) => throw new NotSupportedException();
         public Task<int> RefreshAsync(CancellationToken ct) => Task.FromResult(0);
+    }
+
+    [Fact]
+    public void The_four_new_channels_are_NexEagle_only_and_keep_their_limits()
+    {
+        var nex = StudioRules.ChannelsFor("nexeagle").Select(c => c.Id).ToList();
+        var dd = StudioRules.ChannelsFor("doctordekho").Select(c => c.Id).ToList();
+        foreach (var id in new[] { "x", "wachannel", "ytvideo", "reel" }) { Assert.Contains(id, nex); Assert.DoesNotContain(id, dd); }
+        Assert.Equal(9, dd.Count);
+
+        Assert.True(StudioRules.CheckPiece("x", new StudioRules.Piece { Body = "A short post." }, false).Ok);
+        var longX = StudioRules.CheckPiece("x", new StudioRules.Piece { Body = new string('a', 300) }, false);
+        Assert.Contains(longX.Must, m => m.Contains("thread"));
+        var thread = string.Join("\n---\n", Enumerable.Range(1, 7).Select(i => $"Post {i}."));
+        Assert.Equal(7, StudioRules.ThreadPosts(thread).Count);
+        Assert.Contains(StudioRules.CheckPiece("x", new StudioRules.Piece { Body = thread }, false).Must, m => m.Contains("at most 6"));
+
+        var wa = StudioRules.CheckPiece("wachannel", new StudioRules.Piece { Body = "https://nexeagle.com/free\nNamaste doctors" }, false);
+        Assert.Contains(wa.Must, m => m.Contains("first line"));
+        Assert.True(StudioRules.CheckPiece("wachannel", new StudioRules.Piece { Body = "Namaste doctors\nhttps://nexeagle.com/free" }, false).Ok);
+
+        var yt = StudioRules.CheckPiece("ytvideo", new StudioRules.Piece { Title = "Is 1HMS free?", Body = "Description.", Tags = Enumerable.Range(1, 16).Select(i => "tag" + i).ToList() }, false);
+        Assert.Contains(yt.Must, m => m.Contains("15 tags"));
+        Assert.Contains(StudioRules.CheckPiece("ytvideo", new StudioRules.Piece { Body = "Description." }, false).Must, m => m.Contains("title"));
+
+        var reel = StudioRules.CheckPiece("reel", new StudioRules.Piece { Title = "Free for a year. Then what?", Body = "One\nTwo", Caption = "" }, false);
+        Assert.Contains(reel.Must, m => m.Contains("caption"));
+        Assert.Contains(reel.Should, m => m.Contains("3 to 5 beats"));
+        Assert.True(StudioRules.CheckPiece("reel", new StudioRules.Piece { Title = "Hook", Body = "One\nTwo\nThree", Caption = "Free for your first year." }, false).Ok);
+
+        var extra = StudioRules.WriteExtra(new StudioRules.Piece { Tags = new() { "#hms ", "clinic" }, Caption = " Cap " });
+        var back = StudioRules.ReadAll(extra);
+        Assert.Equal(new[] { "hms", "clinic" }, back.Tags);
+        Assert.Equal("Cap", back.Caption);
+
+        Assert.Equal("instagram", StudioRules.PlannerPlatform("reel"));
+        Assert.Equal("youtube", StudioRules.PlannerPlatform("ytvideo"));
+        Assert.Null(StudioRules.PlannerPlatform("googleads"));
+        Assert.Equal("Why we built one agent, not five products", StudioRules.DisplayIdea("  why we built   one agent, not five products"));
+    }
+
+    [Fact]
+    public async Task Claude_adds_ideas_with_pillar_and_week_and_sends_to_the_planner_only_with_keywords_edit()
+    {
+        var fake = new FakeStudio();
+        var tools = new StudioTools(fake);
+        var u = User("brand.view", "brand.write");
+        var names = tools.List(u).Select(t => t.Name).ToList();
+        Assert.Contains("studio_plan", names);
+        Assert.DoesNotContain("studio_to_planner", names);
+        Assert.Contains("studio_to_planner", tools.List(User("brand.view", "brand.write", "keywords.edit")).Select(t => t.Name));
+
+        var r = await tools.CallAsync(u, "studio_add_question", Args(new
+        {
+            brand = "nexeagle", question = "is 1HMS really free for a year", kind = "idea", pillar = "doctors", voice = "founder", week = "2027-01-13",
+        }));
+        Assert.False(r.IsError, r.Text);
+        Assert.Equal("idea", fake.Added!.Kind);
+        Assert.Equal("doctors", fake.Added.Pillar);
+        Assert.Equal(new DateOnly(2027, 1, 13), fake.Added.WeekStart);
+        Assert.Contains("Idea \"Is 1HMS really free for a year\"", r.Text);
+        Assert.True(fake.Last!.ViaClaude);
+
+        var bad = await tools.CallAsync(u, "studio_add_question", Args(new { brand = "nexeagle", question = "an idea here", week = "13 Jan" }));
+        Assert.True(bad.IsError);
+        var denied = await tools.CallAsync(u, "studio_to_planner", Args(new { id = Guid.Empty.ToString() }));
+        Assert.True(denied.IsError);
     }
 
     private static ConnectedUser User(params string[] permissions) => new() { UserId = Guid.NewGuid(), FullName = "Asha (example)", Permissions = new HashSet<string>(permissions) };

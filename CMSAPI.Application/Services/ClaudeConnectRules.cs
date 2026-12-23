@@ -92,7 +92,7 @@ public static class ClaudeConnectRules
         if (permissions.Contains("social.view"))
             areas.Add(permissions.Contains("social.reply") ? "Facebook & Instagram enquiries (stages, set answers)" : "Facebook & Instagram enquiries (read only)");
         if (permissions.Contains("website.view")) areas.Add(permissions.Contains("website.edit") ? "Manage Website (coverage, fix list, page text drafts, ranks per town, site health, AI search checks, Hindi condition names)" : "Manage Website (read only: coverage, ranks per town, site health, AI search)");
-        if (permissions.Contains("brand.view")) areas.Add(permissions.Contains("brand.write") ? "Brand Studio (question bank, answer and post drafts)" : "Brand Studio (read only)");
+        if (permissions.Contains("brand.view")) areas.Add(permissions.Contains("brand.write") ? "Brand Studio (question bank and ideas, answer and post drafts)" : "Brand Studio (read only)");
         if (permissions.Contains("live-support.view")) areas.Add("Website live chat (read chats, reply as Vita, an AI assistant)");
         if (permissions.Contains("docs.view")) areas.Add(permissions.Contains("docs.edit") ? "Docs (folders, reading and writing pages)" : "Docs (read only)");
         return areas;
@@ -161,7 +161,7 @@ public static class ClaudeConnectRules
         if (permissions.Contains("brand.view"))
         {
             can.Add(permissions.Contains("brand.write")
-                ? "See the Brand Studio question bank and briefs, add questions, and write answers and channel posts as drafts or send an answer for review"
+                ? "See the Brand Studio question bank and briefs, add questions and ideas with their pillar, series, voice and week, write answers and channel posts (X, WhatsApp Channel, YouTube and Reel scripts too) as drafts or send an answer for review, and send an idea to the Content Planner"
                 : "See the Brand Studio question bank, briefs, answers and what was posted");
             never.Add("Approve a Brand Studio answer or post anything: a doctor, an editor or a manager approves, and a person posts");
         }
