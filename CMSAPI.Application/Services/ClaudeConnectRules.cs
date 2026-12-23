@@ -93,6 +93,7 @@ public static class ClaudeConnectRules
             areas.Add(permissions.Contains("social.reply") ? "Facebook & Instagram enquiries (stages, set answers)" : "Facebook & Instagram enquiries (read only)");
         if (permissions.Contains("website.view")) areas.Add(permissions.Contains("website.edit") ? "Manage Website (coverage, fix list, page text drafts, ranks per town, site health, AI search checks, Hindi condition names)" : "Manage Website (read only: coverage, ranks per town, site health, AI search)");
         if (permissions.Contains("brand.view")) areas.Add(permissions.Contains("brand.write") ? "Brand Studio (question bank, answer and post drafts)" : "Brand Studio (read only)");
+        if (permissions.Contains("live-support.view")) areas.Add("Website live chat (read chats, reply as Vita, an AI assistant)");
         return areas;
     }
 
@@ -162,6 +163,12 @@ public static class ClaudeConnectRules
                 ? "See the Brand Studio question bank and briefs, add questions, and write answers and channel posts as drafts or send an answer for review"
                 : "See the Brand Studio question bank, briefs, answers and what was posted");
             never.Add("Approve a Brand Studio answer or post anything: a doctor, an editor or a manager approves, and a person posts");
+        }
+
+        if (permissions.Contains("live-support.view"))
+        {
+            can.Add("Read the nexeagle.com live chats waiting for an answer and reply as Vita, marked to the visitor as an AI assistant, after showing you the reply (or straight away if you tell it to)");
+            never.Add("Reply in a live chat that a person on the team has taken over, end a chat, or reply to a visitor as if it were a person");
         }
 
         never.Add(permissions.Contains("whatsapp.reply")

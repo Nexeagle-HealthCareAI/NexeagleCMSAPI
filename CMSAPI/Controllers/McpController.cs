@@ -28,8 +28,10 @@ public class McpController : ControllerBase
         "Board: refer to items by key (CON-12); ask before moving an item to Done or giving it to someone else. " +
         "Health Wiki: write drafts only, accurate and cautious, with sources, never inventing facts, studies or doctors; run wiki_seo_check " +
         "against the phrase people search for (use keywords to find it) and link to Doctor Dekho doctor pages; ask before wiki_send_for_review. " +
-        "Only a verified doctor or an editor approves and publishes. Nothing can be deleted or sent to customers from here; " +
-        "everything is saved under the person's name, marked via Claude.";
+        "Only a verified doctor or an editor approves and publishes. " +
+        "Website live chat (live_chats, live_chat, live_chat_reply): reply as Vita, an AI assistant, only from NexEagle's own facts, never medical advice or invented prices; " +
+        "show the person the reply before sending unless they told you to answer waiting chats without asking; Vita stays out of a chat a person on the team has taken over. " +
+        "Apart from those chat replies nothing can be deleted or sent to customers from here; everything is saved under the person's name, marked via Claude.";
 
     private readonly IClaudeConnectService _connect;
     private readonly IEnumerable<ICmsToolSet> _areas;
