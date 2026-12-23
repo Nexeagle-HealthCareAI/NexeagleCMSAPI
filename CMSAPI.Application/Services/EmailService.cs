@@ -82,4 +82,34 @@ public class EmailService : IEmailService
             return false;
         }
     }
+
+    public async Task<bool> SendAsync(string recipientEmail, string subject, string htmlBody, string? replyTo = null)
+    {
+        if (string.IsNullOrWhiteSpace(_senderEmail) || string.IsNullOrWhiteSpace(_password))
+        {
+            _logger.LogWarning("SendAsync skipped: Smtp:SenderEmail/Password not configured.");
+            return false;
+        }
+        try
+        {
+            var email = new MimeMessage();
+            email.From.Add(new MailboxAddress("NexEagle", _senderEmail));
+            email.To.Add(MailboxAddress.Parse(recipientEmail));
+            if (!string.IsNullOrWhiteSpace(replyTo)) email.ReplyTo.Add(MailboxAddress.Parse(replyTo));
+            email.Subject = subject;
+            email.Body = new BodyBuilder { HtmlBody = htmlBody }.ToMessageBody();
+
+            using var smtp = new SmtpClient();
+            await smtp.ConnectAsync(_smtpServer, _smtpPort, SecureSocketOptions.StartTls);
+            await smtp.AuthenticateAsync(_senderEmail, _password);
+            await smtp.SendAsync(email);
+            await smtp.DisconnectAsync(true);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to send email to {Recipient}", recipientEmail);
+            return false;
+        }
+    }
 }

@@ -77,6 +77,9 @@ public class CmsDbContext : DbContext
     public DbSet<DoctorListing> DoctorListings => Set<DoctorListing>();
     public DbSet<GooglePlaceLead> GooglePlaceLeads => Set<GooglePlaceLead>();
     public DbSet<DoctorRecord> DoctorRecords => Set<DoctorRecord>();
+    public DbSet<CareerJob> CareerJobs => Set<CareerJob>();
+    public DbSet<CareerApplication> CareerApplications => Set<CareerApplication>();
+    public DbSet<CareerApplicationNote> CareerApplicationNotes => Set<CareerApplicationNote>();
     public DbSet<SeoProgressDay> SeoProgressDays => Set<SeoProgressDay>();
     public DbSet<GoogleReviewSettings> GoogleReviewSettings => Set<GoogleReviewSettings>();
     public DbSet<GoogleIndexCheck> GoogleIndexChecks => Set<GoogleIndexCheck>();
@@ -1210,6 +1213,10 @@ public class CmsDbContext : DbContext
         b.Entity<DoctorListing>(e => { e.ToTable("DoctorListings"); e.HasKey(x => new { x.DoctorKey, x.Directory }); });
         b.Entity<GooglePlaceLead>(e => { e.ToTable("GooglePlaceLeads"); e.HasKey(x => x.PlaceId); });
         b.Entity<DoctorRecord>(e => { e.ToTable("DoctorRecords"); e.HasKey(x => x.RecordId); e.Property(x => x.RecordId).ValueGeneratedNever(); });
+        // Careers on nexeagle.com (script 56)
+        b.Entity<CareerJob>(e => { e.ToTable("CareerJobs"); e.HasKey(x => x.JobId); e.Property(x => x.JobId).ValueGeneratedNever(); e.HasIndex(x => x.Slug).IsUnique(); });
+        b.Entity<CareerApplication>(e => { e.ToTable("CareerApplications"); e.HasKey(x => x.ApplicationId); e.Property(x => x.ApplicationId).ValueGeneratedNever(); });
+        b.Entity<CareerApplicationNote>(e => { e.ToTable("CareerApplicationNotes"); e.HasKey(x => x.NoteId); e.Property(x => x.NoteId).ValueGeneratedNever(); });
         b.Entity<SeoProgressDay>(e => { e.ToTable("SeoProgressDays"); e.HasKey(x => new { x.Site, x.Day }); e.Property(x => x.UpPercent).HasPrecision(5, 2); });
         b.Entity<SeoSite>(e => { e.ToTable("SeoSites"); e.HasKey(x => x.Site); });
         b.Entity<SeoUptimeCheck>(e => { e.ToTable("SeoUptime"); e.HasKey(x => x.UptimeId); });
