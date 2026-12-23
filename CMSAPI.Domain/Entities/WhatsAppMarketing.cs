@@ -192,6 +192,8 @@ public class WaAutoRulesRow
     public string? FollowUpText { get; set; }
     public int FollowUpAfterHours { get; set; } = 4;
     public int MaxPerDay { get; set; } = 3;
+    /// <summary>The reply to JOIN (1,000-doctor drive, script 60); nothing is sent while it is empty.</summary>
+    public string? DriveText { get; set; }
     // Facebook & Instagram (45_CMSDatabase_Social_Enquiries.sql): the same texts, their own switches.
     public bool SocialIsOn { get; set; }
     public DateTime? SocialOnSince { get; set; }

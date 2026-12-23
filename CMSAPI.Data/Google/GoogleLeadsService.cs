@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using CMSAPI.Application.Interfaces;
+using CMSAPI.Application.Services;
 using CMSAPI.Application.Models;
 using CMSAPI.Data.WhatsApp;
 using CMSAPI.Domain.Entities;
@@ -204,6 +205,9 @@ public class GoogleLeadsService : IGoogleLeadsService
             $"Website form ({GoogleShared.Sites.GetValueOrDefault(key, key)}{(lead.FormName != null ? ", " + lead.FormName : "")})" + (T(f.Message, 2000) is { } m ? ":\n" + m : ""));
         lead.LeadId = crm.LeadId;
         _db.GoogleLeads.Add(lead);
+        // The 1,000-doctor drive's page sends its campaign tag and the link's code: count it as a doctor joining.
+        if (string.Equals(lead.UtmCampaign, DriveRules.Campaign, StringComparison.OrdinalIgnoreCase))
+            await CMSAPI.Data.Marketing.DriveShared.FormAsync(_db, crm, f.UtmContent, _now(), ct);
         await _db.SaveChangesAsync(ct);
         return WorkResult<Guid?>.Success(lead.GoogleLeadId, "Thank you.");
     }

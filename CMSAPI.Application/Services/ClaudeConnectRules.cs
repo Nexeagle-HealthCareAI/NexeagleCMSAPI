@@ -84,7 +84,7 @@ public static class ClaudeConnectRules
         var areas = new List<string>();
         if (permissions.Contains("work.view")) areas.Add("Daily Work Board");
         if (permissions.Contains("health-wiki.manage")) areas.Add("Health Wiki (drafts, SEO check, sending for review)");
-        if (permissions.Contains("keywords.view")) areas.Add(permissions.Contains("keywords.edit") ? "Keywords and SEO (with the content plan and the Content Planner)" : "Keywords and SEO (read only)");
+        if (permissions.Contains("keywords.view")) areas.Add(permissions.Contains("keywords.edit") ? "Keywords and SEO (with the content plan, the Content Planner and the 1,000-doctor drive)" : "Keywords and SEO (read only)");
         if (permissions.Contains("google.view")) areas.Add(permissions.Contains("google.reviews") ? "Google Search, Analytics, leads, indexing and reviews (reply drafts)" : "Google Search, Analytics, leads, indexing and reviews (read only)");
         if (permissions.Contains("marketing.view")) areas.Add("Sales leads (read only)");
         if (permissions.Contains("whatsapp.view"))
@@ -128,7 +128,7 @@ public static class ClaudeConnectRules
         }
         if (permissions.Contains("keywords.view"))
             can.Add(permissions.Contains("keywords.edit")
-                ? "See keywords, search demand and topics for Doctor Dekho and the NexEagle website, add to the content plan, and plan pieces in the Content Planner by week, platform and pillar (never posting them)"
+                ? "See keywords, search demand and topics for Doctor Dekho and the NexEagle website, add to the content plan, plan pieces in the Content Planner by week, platform and pillar (never posting them), and read the 1,000-doctor drive's counter and make its links"
                 : "See keywords, search demand, topics and the content plan for Doctor Dekho and the NexEagle website");
         if (permissions.Contains("google.view"))
         {
