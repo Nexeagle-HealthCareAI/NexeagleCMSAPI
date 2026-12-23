@@ -62,7 +62,8 @@ public class ChatHub : Hub
 
     // Guest entry point - intentionally anonymous (the public chat widget has no JWT). Joins the
     // guest's active session, or starts a new one when there is none (e.g. after an agent closed it).
-    public async Task JoinSession(string guestId, string? name = null, string? email = null)
+    // Callers pass all three arguments (null when unknown): SignalR does not apply C# defaults.
+    public async Task JoinSession(string guestId, string? name, string? email)
     {
         guestId = (guestId ?? string.Empty).Trim();
         if (guestId.Length is < 8 or > 100) throw new HubException("Invalid guest id.");
@@ -173,9 +174,11 @@ public class ChatHub : Hub
 
     // ── Both ──────────────────────────────────────────────────────────────────────────────────────
 
-    // senderType/senderId are resolved from the connection, never trusted from the client. The two
-    // trailing parameters are ignored and kept only so older clients' calls still bind.
-    public async Task SendMessage(Guid sessionId, string message, string? senderType = null, string? senderId = null)
+    // Who sent it (guest or agent) is worked out from the connection, never taken from the client.
+    // Exactly two arguments: SignalR does not apply C# default values, so a call must pass every
+    // parameter. Until 2026-12-23 this method also declared two optional trailing parameters, and
+    // every call from the website and the CMS (which pass two) failed with "an error on the server".
+    public async Task SendMessage(Guid sessionId, string message)
     {
         message = (message ?? string.Empty).Trim();
         if (message.Length == 0) return;
