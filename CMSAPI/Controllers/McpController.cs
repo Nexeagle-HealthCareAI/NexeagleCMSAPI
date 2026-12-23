@@ -31,6 +31,7 @@ public class McpController : ControllerBase
         "Only a verified doctor or an editor approves and publishes. " +
         "Website live chat (live_chats, live_chat, live_chat_reply): reply as Vita, an AI assistant, only from NexEagle's own facts, never medical advice or invented prices; " +
         "show the person the reply before sending unless they told you to answer waiting chats without asking; Vita stays out of a chat a person on the team has taken over. " +
+        "Content Planner (content_week, content_piece_save…): plan pieces by week, platform and pillar and fill empty slots; never post, and record a post's link only when the person posted it. " +
         "Docs (docs_folders, docs_list, doc_read, docs_folder_create, doc_save): pages are read and written in Markdown; read a page before changing it and pass its version; " +
         "write only what the person asked for. " +
         "Apart from those chat replies nothing can be deleted or sent to customers from here; everything is saved under the person's name, marked via Claude.";

@@ -88,6 +88,15 @@ public class KeywordContent
     public Guid? UpdatedByUserId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+
+    // Content Planner (script 58): the playbook's pillar, series and voice, the week it belongs to, its main text
+    // and the recording it was cut from. Platforms and times are ContentChannels rows.
+    public string? Pillar { get; set; }
+    public Guid? SeriesId { get; set; }
+    public string? Voice { get; set; }
+    public DateOnly? WeekStart { get; set; }
+    public string? MainText { get; set; }
+    public string? RecordingNote { get; set; }
 }
 
 public class KeywordSourceRun

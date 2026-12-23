@@ -110,6 +110,10 @@ public class CmsDbContext : DbContext
     public DbSet<Keyword> Keywords => Set<Keyword>();
     public DbSet<KeywordObservation> KeywordObservations => Set<KeywordObservation>();
     public DbSet<KeywordContent> KeywordContent => Set<KeywordContent>();
+    public DbSet<ContentChannel> ContentChannels => Set<ContentChannel>();
+    public DbSet<ContentSlot> ContentSlots => Set<ContentSlot>();
+    public DbSet<ContentSeries> ContentSeries => Set<ContentSeries>();
+    public DbSet<ContentWeek> ContentWeeks => Set<ContentWeek>();
     public DbSet<KeywordSourceRun> KeywordSourceRuns => Set<KeywordSourceRun>();
     public DbSet<SitePlace> SitePlaces => Set<SitePlace>();
     public DbSet<SitePageText> SitePageTexts => Set<SitePageText>();
@@ -1059,7 +1063,50 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Languages).HasMaxLength(40);
             e.Property(x => x.Url).HasMaxLength(500);
             // FK_KeywordContent_Topic (script 38).
+            e.Property(x => x.Pillar).HasMaxLength(20);
+            e.Property(x => x.Voice).HasMaxLength(20);
+            e.Property(x => x.RecordingNote).HasMaxLength(300);
             e.HasOne<KeywordTopic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.SetNull);
+        });
+        // Content Planner (script 58).
+        b.Entity<ContentChannel>(e =>
+        {
+            e.ToTable("ContentChannels");
+            e.HasKey(x => x.ChannelId);
+            e.Property(x => x.ChannelId).ValueGeneratedNever();
+            e.Property(x => x.Platform).HasMaxLength(20);
+            e.Property(x => x.Mode).HasMaxLength(10);
+            e.Property(x => x.Status).HasMaxLength(20);
+            e.Property(x => x.PostUrl).HasMaxLength(500);
+            e.HasIndex(x => new { x.ContentId, x.Platform }).IsUnique();
+            e.HasIndex(x => x.ScheduledAt);
+            e.HasOne<KeywordContent>().WithMany().HasForeignKey(x => x.ContentId).OnDelete(DeleteBehavior.Cascade);
+        });
+        b.Entity<ContentSlot>(e =>
+        {
+            e.ToTable("ContentSlots");
+            e.HasKey(x => x.SlotId);
+            e.Property(x => x.SlotId).ValueGeneratedNever();
+            e.Property(x => x.Platform).HasMaxLength(20);
+            e.Property(x => x.Format).HasMaxLength(60);
+            e.Property(x => x.Voice).HasMaxLength(20);
+        });
+        b.Entity<ContentSeries>(e =>
+        {
+            e.ToTable("ContentSeries");
+            e.HasKey(x => x.SeriesId);
+            e.Property(x => x.SeriesId).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(120);
+            e.Property(x => x.Pillar).HasMaxLength(20);
+            e.Property(x => x.Platforms).HasMaxLength(300);
+            e.Property(x => x.Rhythm).HasMaxLength(60);
+        });
+        b.Entity<ContentWeek>(e =>
+        {
+            e.ToTable("ContentWeeks");
+            e.HasKey(x => x.WeekStart);
+            e.Property(x => x.Theme).HasMaxLength(200);
+            e.Property(x => x.RecordingNote).HasMaxLength(300);
         });
         b.Entity<KeywordSourceRun>(e =>
         {
