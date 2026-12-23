@@ -14,7 +14,18 @@ public static class StudioRules
     public static readonly string[] QuestionStatuses = { "New", "Writing", "Review", "Approved", "Done", "Skipped" };
 
     /// <summary>How a channel post gets out: Social → Compose, Google's API, or copied and posted by hand.</summary>
-    public sealed record Channel(string Id, string Label, string Way, int Max, int TitleMax, string Hint);
+    public sealed record Channel(string Id, string Label, string Way, int Max, int TitleMax, string Hint, string? OnlyBrand = null)
+    {
+        public bool For(string brand) => OnlyBrand == null || OnlyBrand == brand;
+    }
+
+    public static readonly string[] Kinds = { "question", "idea" };
+
+    /// <summary>The Content Planner's pillars and voices (ContentPlannerRules), kept the same here.</summary>
+    public static readonly string[] Pillars = { "proof", "vita", "doctors", "patients", "founder", "data" };
+    public static readonly string[] Voices = { "founder", "nexeagle", "doctordekho" };
+
+    public const int XPost = 280, XThread = 6, YouTubeTags = 15, ReelCaption = 2200;
 
     public static readonly Channel[] Channels =
     {
@@ -27,7 +38,30 @@ public static class StudioRules
         new("substack", "Substack", "copy", 4000, 200, "A short article: a title and the answer with a little more depth. Posted by hand."),
         new("youtube", "YouTube Short", "copy", 1000, 100, "A script of about 60 seconds (around 150 words) with a title, to be recorded. Posted by hand."),
         new("googleads", "Google Ads", "copy", 400, 0, "Three headlines of up to 30 characters and two descriptions of up to 90, for an ad a person sets up. Nothing is spent from here."),
+        new("x", "X", "copy", 1700, 0, "One post of up to 280 characters, or a thread of up to 6: put a line with --- between posts. Posted by hand.", "nexeagle"),
+        new("wachannel", "WhatsApp Channel", "copy", 1000, 0, "An update for the WhatsApp Channel, up to 1,000 characters, with no link in the first line. Posted by hand.", "nexeagle"),
+        new("ytvideo", "YouTube video", "copy", 4000, 100, "A longer video: a title of up to 100 characters, the description (up to 4,000 here) and up to 15 tags, recorded from the answer. Posted by hand.", "nexeagle"),
+        new("reel", "Instagram Reel script", "copy", 1200, 100, "A Reel to record: the hook said in the first 3 seconds as the title, then 3 to 5 beats, one a line, and a caption of up to 2,200 characters. Posted by hand.", "nexeagle"),
     };
+
+    public static IEnumerable<Channel> ChannelsFor(string brand) => Channels.Where(c => c.For(brand));
+
+    /// <summary>The Content Planner platform each channel goes out on (none for Google Ads).</summary>
+    public static string? PlannerPlatform(string channel) => channel switch
+    {
+        "reel" => "instagram",
+        "ytvideo" => "youtube",
+        "googleads" => null,
+        _ => channel,
+    };
+
+    /// <summary>X: the posts of a thread, split at lines of ---.</summary>
+    public static List<string> ThreadPosts(string body) =>
+        Regex.Split(body ?? string.Empty, @"^\s*-{3,}\s*$", RegexOptions.Multiline).Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
+
+    /// <summary>Reel: the beats, one a line.</summary>
+    public static List<string> Beats(string body) =>
+        (body ?? string.Empty).Split('\n').Select(t => t.Trim()).Where(t => t.Length > 0).ToList();
 
     public static Channel? ChannelOf(string id) => Channels.FirstOrDefault(c => c.Id == id);
 
@@ -53,6 +87,13 @@ public static class StudioRules
         if (t.Length == 0) return t;
         t = char.ToUpperInvariant(t[0]) + t[1..];
         return t.EndsWith('?') ? t : t + "?";
+    }
+
+    /// <summary>An idea keeps its own wording: tidied spaces, a capital first letter, no question mark added.</summary>
+    public static string DisplayIdea(string text)
+    {
+        var t = Regex.Replace(text.Trim(), @"\s+", " ");
+        return t.Length == 0 ? t : char.ToUpperInvariant(t[0]) + t[1..];
     }
 
     public static bool IsHealth(string brand, string text) =>
@@ -122,6 +163,10 @@ public static class StudioRules
         public string Body { get; init; } = string.Empty;
         public List<string> Headlines { get; init; } = new();
         public List<string> Descriptions { get; init; } = new();
+        /// <summary>YouTube video tags.</summary>
+        public List<string> Tags { get; init; } = new();
+        /// <summary>Reel caption.</summary>
+        public string? Caption { get; init; }
     }
 
     public static Problems CheckPiece(string channel, Piece x, bool health)
@@ -167,24 +212,65 @@ public static class StudioRules
             case "reddit" when Url.Matches(body).Count > 1:
                 p.Should.Add("Reddit communities dislike several links: keep one.");
                 break;
+            case "x":
+                var posts = ThreadPosts(body);
+                if (posts.Count > XThread) p.Must.Add($"A thread here is at most {XThread} posts; this has {posts.Count}.");
+                for (var i = 0; i < posts.Count; i++)
+                    if (posts[i].Length > XPost)
+                        p.Must.Add(posts.Count == 1 ? $"An X post is at most {XPost} characters; this is {posts[i].Length}. Split it into a thread with ---."
+                            : $"Post {i + 1} of the thread is {posts[i].Length} characters; X allows {XPost}.");
+                break;
+            case "wachannel":
+                var first = body.Split('\n').FirstOrDefault() ?? string.Empty;
+                if (Url.IsMatch(first)) p.Must.Add("Move the link out of the first line: the channel preview should read as a message.");
+                break;
+            case "ytvideo":
+                var tagList = x.Tags.Select(t => t.Trim().TrimStart('#')).Where(t => t.Length > 0).ToList();
+                if (tagList.Count > YouTubeTags) p.Must.Add($"YouTube takes up to {YouTubeTags} tags here; this has {tagList.Count}.");
+                if (string.Join(",", tagList).Length > 500) p.Must.Add("The tags together can be at most 500 characters.");
+                if (tagList.Count == 0) p.Should.Add("Add a few tags people would search for.");
+                break;
+            case "reel":
+                var beats = Beats(body);
+                if (beats.Count < 3 || beats.Count > 5) p.Should.Add($"A Reel works best with 3 to 5 beats; this has {beats.Count}.");
+                var cap = (x.Caption ?? string.Empty).Trim();
+                if (cap.Length == 0) p.Must.Add("Write the caption.");
+                if (cap.Length > ReelCaption) p.Must.Add($"The caption can be at most {ReelCaption:N0} characters; this is {cap.Length:N0}.");
+                if (Hashtag.Matches(cap).Count > 30) p.Must.Add("Instagram allows 30 hashtags.");
+                if (Url.IsMatch(cap)) p.Should.Add("Links in Instagram captions are not clickable: say \"link in bio\".");
+                Common(cap, health, p);
+                break;
         }
         return p;
     }
 
-    public static string? WriteExtra(Piece x) =>
-        x.Headlines.Count == 0 && x.Descriptions.Count == 0 ? null
-            : JsonSerializer.Serialize(new { headlines = x.Headlines.Select(h => h.Trim()).ToList(), descriptions = x.Descriptions.Select(h => h.Trim()).ToList() });
+    public static string? WriteExtra(Piece x)
+    {
+        var tags = x.Tags.Select(t => t.Trim().TrimStart('#')).Where(t => t.Length > 0).ToList();
+        var caption = string.IsNullOrWhiteSpace(x.Caption) ? null : x.Caption.Trim();
+        if (x.Headlines.Count == 0 && x.Descriptions.Count == 0 && tags.Count == 0 && caption == null) return null;
+        if (tags.Count > 0 || caption != null)
+            return JsonSerializer.Serialize(new { tags, caption });
+        return JsonSerializer.Serialize(new { headlines = x.Headlines.Select(h => h.Trim()).ToList(), descriptions = x.Descriptions.Select(h => h.Trim()).ToList() });
+    }
 
     public static (List<string> Headlines, List<string> Descriptions) ReadExtra(string? json)
     {
-        if (string.IsNullOrWhiteSpace(json)) return (new(), new());
+        var e = ReadAll(json);
+        return (e.Headlines, e.Descriptions);
+    }
+
+    public static Piece ReadAll(string? json, string? title = null, string body = "")
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new Piece { Title = title, Body = body };
         try
         {
             var doc = JsonDocument.Parse(json).RootElement;
             List<string> L(string n) => doc.TryGetProperty(n, out var a) && a.ValueKind == JsonValueKind.Array ? a.EnumerateArray().Select(e => e.GetString() ?? string.Empty).ToList() : new();
-            return (L("headlines"), L("descriptions"));
+            var caption = doc.TryGetProperty("caption", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            return new Piece { Title = title, Body = body, Headlines = L("headlines"), Descriptions = L("descriptions"), Tags = L("tags"), Caption = caption };
         }
-        catch (JsonException) { return (new(), new()); }
+        catch (JsonException) { return new Piece { Title = title, Body = body }; }
     }
 
     /// <summary>What the writer (a person or Claude) must keep to, shown with every brief.</summary>

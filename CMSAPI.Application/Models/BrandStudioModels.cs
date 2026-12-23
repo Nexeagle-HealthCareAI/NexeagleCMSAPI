@@ -13,6 +13,8 @@ public class StudioActor
     public bool CanApproveHealth { get; set; }
     /// <summary>Claude through the connector: drafts only, never approves or posts.</summary>
     public bool ViaClaude { get; set; }
+    /// <summary>keywords.edit: may make or update the Content Planner piece.</summary>
+    public bool CanPlan { get; set; }
 }
 
 public class StudioQuestionDto
@@ -28,6 +30,15 @@ public class StudioQuestionDto
     public int Score { get; set; }
     public string Status { get; set; } = "New";
     public string? SkipReason { get; set; }
+    /// <summary>question or idea.</summary>
+    public string Kind { get; set; } = "question";
+    public string? Pillar { get; set; }
+    public Guid? SeriesId { get; set; }
+    public string? SeriesName { get; set; }
+    public string? Voice { get; set; }
+    public DateOnly? WeekStart { get; set; }
+    /// <summary>The Content Planner piece made from it.</summary>
+    public Guid? ContentId { get; set; }
     /// <summary>Channel posts written, and posted.</summary>
     public int Pieces { get; set; }
     public int Posted { get; set; }
@@ -70,6 +81,8 @@ public class StudioPieceDto
     public string Body { get; set; } = string.Empty;
     public List<string> Headlines { get; set; } = new();
     public List<string> Descriptions { get; set; } = new();
+    public List<string> Tags { get; set; } = new();
+    public string? Caption { get; set; }
     /// <summary>None (not written) / Draft / InCompose / Posted / Skipped / Failed</summary>
     public string Status { get; set; } = "None";
     public Guid? SocialDraftId { get; set; }
@@ -117,6 +130,10 @@ public class StudioPieceSave
     public string Body { get; set; } = string.Empty;
     public List<string> Headlines { get; set; } = new();
     public List<string> Descriptions { get; set; } = new();
+    /// <summary>YouTube video.</summary>
+    public List<string> Tags { get; set; } = new();
+    /// <summary>Instagram Reel script.</summary>
+    public string? Caption { get; set; }
 }
 
 public class StudioReviewRequest
@@ -125,10 +142,24 @@ public class StudioReviewRequest
     public string? Note { get; set; }
 }
 
-public class StudioAddRequest
+public class StudioAddRequest : StudioPlanFields
 {
     public string Brand { get; set; } = "doctordekho";
     public string Question { get; set; } = string.Empty;
+    /// <summary>question (the default) or idea.</summary>
+    public string? Kind { get; set; }
+}
+
+/// <summary>Where a question or idea sits in the Content Playbook; the Content Planner's values.</summary>
+public class StudioPlanFields
+{
+    /// <summary>proof, vita, doctors, patients, founder or data.</summary>
+    public string? Pillar { get; set; }
+    public Guid? SeriesId { get; set; }
+    /// <summary>founder, nexeagle or doctordekho.</summary>
+    public string? Voice { get; set; }
+    /// <summary>Any day of the week; kept as its Monday.</summary>
+    public DateOnly? WeekStart { get; set; }
 }
 
 public class StudioSkipRequest { public string? Reason { get; set; } }

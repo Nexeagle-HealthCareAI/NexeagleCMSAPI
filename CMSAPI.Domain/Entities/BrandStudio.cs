@@ -20,6 +20,14 @@ public class BrandQuestion
     public string Status { get; set; } = "New";
     public string? SkipReason { get; set; }
     public string? AddedByName { get; set; }
+    /// <summary>question (found in searches and enquiries) or idea (a planned post); script 59.</summary>
+    public string Kind { get; set; } = "question";
+    public string? Pillar { get; set; }
+    public Guid? SeriesId { get; set; }
+    public string? Voice { get; set; }
+    public DateOnly? WeekStart { get; set; }
+    /// <summary>The Content Planner piece made from it.</summary>
+    public Guid? ContentId { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
