@@ -185,6 +185,7 @@ public static class WaAuto
         "welcome" => "the welcome",
         "followup" => "the follow-up",
         "handover" => "the hand-over message",
+        "drive" => "the reply to JOIN",
         "emergency" => "the emergency message",
         _ => kind,
     };
@@ -200,6 +201,8 @@ public static class WaAuto
         public string? Handover { get; init; }
         public string? Emergency { get; init; }
         public string? FollowUp { get; init; }
+        /// <summary>The reply to JOIN (1,000-doctor drive).</summary>
+        public string? Drive { get; init; }
         public int FollowUpAfterHours { get; init; } = 4;
         public int MaxPerDay { get; init; } = 3;
 
@@ -212,6 +215,7 @@ public static class WaAuto
             "handover" => Handover,
             "emergency" => Emergency,
             "followup" => FollowUp,
+            "drive" => Drive,
             _ => null,
         });
 
@@ -342,6 +346,20 @@ public static class WaAuto
             Add("handover");
         }
         return Hand(r.Because ?? "A question the rules do not cover", false, quiet == null ? Joined() : null, kinds);
+    }
+
+    /// <summary>
+    /// A doctor wrote JOIN (the 1,000-doctor drive). The chat always waits for a person, who calls them; the team's
+    /// reply to JOIN goes out once, when the auto-replies are on and may send.
+    /// </summary>
+    public static Decision DecideJoin(Texts texts, Situation s, string? code, bool firstJoin)
+    {
+        var why = "Joined the 1,000-doctor drive" + (code != null ? $" ({code})" : string.Empty) + (firstJoin ? string.Empty : " again") + ": call them.";
+        if (s.OptedOut) return Hand(why, false, null, new());
+        var quiet = !texts.IsOn || !s.WindowOpen || s.TooOld || s.PersonTalking || s.AutoSentToday >= Math.Max(1, texts.MaxPerDay);
+        var text = texts.For("drive");
+        if (quiet || text == null || s.SentRecently.Contains("drive")) return Hand(why, false, null, new());
+        return Hand(why, false, text, new() { "drive" });
     }
 
     /// <summary>

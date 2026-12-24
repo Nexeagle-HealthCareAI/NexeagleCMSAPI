@@ -47,7 +47,7 @@ public class WaAutoService : IWaAutoService
     private static WaAuto.Texts TextsOf(WaAutoRulesRow r) => new()
     {
         IsOn = r.IsOn, Welcome = r.WelcomeText, Hours = r.HoursText, Address = r.AddressText, Booking = r.BookingText,
-        Handover = r.HandoverText, Emergency = r.EmergencyText, FollowUp = r.FollowUpText,
+        Handover = r.HandoverText, Emergency = r.EmergencyText, FollowUp = r.FollowUpText, Drive = r.DriveText,
         FollowUpAfterHours = r.FollowUpAfterHours, MaxPerDay = r.MaxPerDay,
     };
 
@@ -68,7 +68,7 @@ public class WaAutoService : IWaAutoService
         return new WaAutoRulesDto
         {
             IsOn = r.IsOn, OnSince = r.OnSince, WelcomeText = r.WelcomeText, HoursText = r.HoursText, AddressText = r.AddressText,
-            BookingText = r.BookingText, HandoverText = r.HandoverText, EmergencyText = r.EmergencyText, FollowUpText = r.FollowUpText,
+            BookingText = r.BookingText, HandoverText = r.HandoverText, EmergencyText = r.EmergencyText, FollowUpText = r.FollowUpText, DriveText = r.DriveText,
             FollowUpAfterHours = r.FollowUpAfterHours, MaxPerDay = r.MaxPerDay,
             UpdatedBy = r.UpdatedByUserId is { } u && names.TryGetValue(u, out var n) ? n : null, UpdatedAt = r.UpdatedAt,
             RepliedToday = actions.Count(a => a == "Replied"),
@@ -86,6 +86,7 @@ public class WaAutoService : IWaAutoService
                  {
                      ("welcome", request.WelcomeText), ("hours", request.HoursText), ("address", request.AddressText), ("booking", request.BookingText),
                      ("handover", request.HandoverText), ("emergency", request.EmergencyText), ("followup", request.FollowUpText),
+                     ("drive", request.DriveText),
                  })
         {
             var problem = WaAuto.CheckText(kind, text);
@@ -104,6 +105,7 @@ public class WaAutoService : IWaAutoService
         row.HandoverText = Clean(request.HandoverText);
         row.EmergencyText = Clean(request.EmergencyText);
         row.FollowUpText = Clean(request.FollowUpText);
+        if (request.DriveText != null) row.DriveText = Clean(request.DriveText);
         if (request.FollowUpAfterHours is { } h) row.FollowUpAfterHours = Math.Clamp(h, 1, 20);
         if (request.MaxPerDay is { } m) row.MaxPerDay = Math.Clamp(m, 1, 10);
         row.UpdatedByUserId = actor.UserId;
@@ -331,7 +333,7 @@ public class WaAutoService : IWaAutoService
                 .Select(l => l.Kinds!).ToListAsync(ct))
             .SelectMany(k => k.Split(',', StringSplitOptions.RemoveEmptyEntries)).ToHashSet();
 
-        var decision = WaAuto.Decide(reading, texts, new WaAuto.Situation
+        var situation = new WaAuto.Situation
         {
             IsNew = !earlier,
             WindowOpen = WaRules.WindowOpen(contact.LastInboundAt, now),
@@ -340,7 +342,16 @@ public class WaAutoService : IWaAutoService
             TooOld = now - messages[^1].CreatedAt > WaAuto.TooLate,
             AutoSentToday = autoToday,
             SentRecently = recentKinds,
-        });
+        };
+        // A doctor writing JOIN (the 1,000-doctor drive): recorded with its link code, a lead made, a person calls.
+        var join = messages.Select(m => DriveRules.ReadJoin(m.Body)).FirstOrDefault(j => j.IsJoin);
+        WaAuto.Decision decision;
+        if (join.IsJoin)
+        {
+            var joined = await CMSAPI.Data.Marketing.DriveShared.WhatsAppAsync(_db, contact, join.Code, now, ct);
+            decision = WaAuto.DecideJoin(texts, situation, join.Code, joined != null);
+        }
+        else decision = WaAuto.Decide(reading, texts, situation);
 
         if (decision.NeedsPerson)
         {
@@ -378,7 +389,8 @@ public class WaAutoService : IWaAutoService
         if (action != "None")
             _db.WaAutoLogs.Add(new WaAutoLog
             {
-                LogId = Guid.NewGuid(), ContactId = contactId, InboundMessageId = messages[^1].MessageId, Intent = reading.Intent == "ask" ? string.Join("+", reading.Asks) : reading.Intent,
+                LogId = Guid.NewGuid(), ContactId = contactId, InboundMessageId = messages[^1].MessageId,
+                Intent = join.IsJoin ? "join" : reading.Intent == "ask" ? string.Join("+", reading.Asks) : reading.Intent,
                 Action = action, Reason = reason == null ? null : Cut(reason, 300), ReplyMessageId = reply?.MessageId,
                 ReplyText = reply != null && reply.Status != "failed" ? Cut(reply.Body ?? string.Empty, 2000) : null,
                 Kinds = reply != null && reply.Status != "failed" && decision.Kinds.Count > 0 ? string.Join(",", decision.Kinds) : null,

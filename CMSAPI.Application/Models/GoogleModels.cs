@@ -376,6 +376,8 @@ public class GoogleWebsiteLead
     public string? UtmMedium { get; set; }
     public string? UtmCampaign { get; set; }
     public string? UtmTerm { get; set; }
+    /// <summary>utm_content: the 1,000-doctor drive puts its link code here (LI-0111).</summary>
+    public string? UtmContent { get; set; }
     public string? LandingPage { get; set; }
     /// <summary>Honeypot: a hidden field people never fill; bots do.</summary>
     public string? Website { get; set; }

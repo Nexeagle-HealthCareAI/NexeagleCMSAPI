@@ -510,6 +510,8 @@ public class WaAutoRulesDto
     public string? HandoverText { get; set; }
     public string? EmergencyText { get; set; }
     public string? FollowUpText { get; set; }
+    /// <summary>The reply to JOIN (1,000-doctor drive).</summary>
+    public string? DriveText { get; set; }
     public int FollowUpAfterHours { get; set; }
     public int MaxPerDay { get; set; }
     public string? UpdatedBy { get; set; }
@@ -533,6 +535,8 @@ public class WaAutoRulesSave
     public string? HandoverText { get; set; }
     public string? EmergencyText { get; set; }
     public string? FollowUpText { get; set; }
+    /// <summary>The reply to JOIN; null leaves it as it is, empty clears it.</summary>
+    public string? DriveText { get; set; }
     public int? FollowUpAfterHours { get; set; }
     public int? MaxPerDay { get; set; }
 }

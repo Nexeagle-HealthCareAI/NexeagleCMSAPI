@@ -62,6 +62,9 @@ public class CmsDbContext : DbContext
     public DbSet<WaSettings> WaSettings => Set<WaSettings>();
     public DbSet<WaConnection> WaConnections => Set<WaConnection>();
     public DbSet<WaAutoRulesRow> WaAutoRules => Set<WaAutoRulesRow>();
+    public DbSet<DriveSettings> DriveSettings => Set<DriveSettings>();
+    public DbSet<DriveLink> DriveLinks => Set<DriveLink>();
+    public DbSet<DriveJoin> DriveJoins => Set<DriveJoin>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<SeoPage> SeoPages => Set<SeoPage>();
@@ -1143,6 +1146,7 @@ public class CmsDbContext : DbContext
             e.Property(x => x.HandoverText).HasMaxLength(1000);
             e.Property(x => x.EmergencyText).HasMaxLength(1000);
             e.Property(x => x.FollowUpText).HasMaxLength(1000);
+            e.Property(x => x.DriveText).HasMaxLength(1000);
         });
         b.Entity<WaAutoLog>(e =>
         {
@@ -1212,6 +1216,33 @@ public class CmsDbContext : DbContext
             e.HasIndex(x => new { x.Site, x.Path }).IsUnique();
         });
         // Brand Studio (46_CMSDatabase_Brand_Studio.sql)
+        b.Entity<DriveSettings>(e =>
+        {
+            e.ToTable("DriveSettings");
+            e.HasKey(x => x.SettingsId);
+            e.Property(x => x.SettingsId).ValueGeneratedNever();
+            e.Property(x => x.WaNumber).HasMaxLength(20);
+            e.Property(x => x.PageUrl).HasMaxLength(400);
+        });
+        b.Entity<DriveLink>(e =>
+        {
+            e.ToTable("DriveLinks");
+            e.HasKey(x => x.LinkId);
+            e.Property(x => x.LinkId).ValueGeneratedNever();
+            e.Property(x => x.Code).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Platform).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Opens).HasMaxLength(10).IsRequired();
+            e.HasIndex(x => x.Code).IsUnique();
+        });
+        b.Entity<DriveJoin>(e =>
+        {
+            e.ToTable("DriveJoins");
+            e.HasKey(x => x.JoinId);
+            e.Property(x => x.JoinId).ValueGeneratedNever();
+            e.Property(x => x.Via).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Code).HasMaxLength(20);
+            e.Property(x => x.Platform).HasMaxLength(20);
+        });
         b.Entity<BrandQuestion>(e =>
         {
             e.ToTable("BrandQuestions");
