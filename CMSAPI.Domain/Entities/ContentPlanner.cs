@@ -17,6 +17,36 @@ public class ContentChannel
     public DateTime? PostedAt { get; set; }
     public Guid? PostedByUserId { get; set; }
     public DateTime UpdatedAt { get; set; }
+    // Script 61: Facebook and Instagram go through Social → Compose; results typed in for platforms posted by hand.
+    public Guid? SocialDraftId { get; set; }
+    public int? Views { get; set; }
+    public int? Likes { get; set; }
+    public int? Comments { get; set; }
+    public int? Shares { get; set; }
+    public int? Clicks { get; set; }
+    public int? DoctorComments { get; set; }
+    public DateTime? ResultsAt { get; set; }
+    public string? ResultsBy { get; set; }
+}
+
+/// <summary>Who agreed to be named or shown in posts, to what, and until when (script 61).</summary>
+public class ContentConsent
+{
+    public Guid ConsentId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? OtherNames { get; set; }
+    /// <summary>hospital / centre / doctor / person</summary>
+    public string Kind { get; set; } = "hospital";
+    /// <summary>Comma list of name, logo, photos, video, quote, numbers.</summary>
+    public string Covers { get; set; } = "name";
+    /// <summary>asked / agreed / refused / withdrawn</summary>
+    public string Status { get; set; } = "asked";
+    public DateOnly? Until { get; set; }
+    public Guid? LetterDocId { get; set; }
+    public string? Notes { get; set; }
+    public string? UpdatedByName { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
 }
 
 /// <summary>One slot of the weekly rhythm: a platform, a day of the week (1 = Monday) and an India time.</summary>

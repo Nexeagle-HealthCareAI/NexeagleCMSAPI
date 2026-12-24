@@ -128,7 +128,7 @@ public static class ClaudeConnectRules
         }
         if (permissions.Contains("keywords.view"))
             can.Add(permissions.Contains("keywords.edit")
-                ? "See keywords, search demand and topics for Doctor Dekho and the NexEagle website, add to the content plan, plan pieces in the Content Planner by week, platform and pillar (never posting them), and read the 1,000-doctor drive's counter and make its links"
+                ? "See keywords, search demand and topics for Doctor Dekho and the NexEagle website, add to the content plan, plan pieces in the Content Planner by week, platform and pillar (never posting them), and read the 1,000-doctor drive's counter and make its links, see what is due, the checks, results and consent register, and record results and consent entries the person gives"
                 : "See keywords, search demand, topics and the content plan for Doctor Dekho and the NexEagle website");
         if (permissions.Contains("google.view"))
         {

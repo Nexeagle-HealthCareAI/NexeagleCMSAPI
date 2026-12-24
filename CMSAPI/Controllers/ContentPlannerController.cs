@@ -20,8 +20,19 @@ namespace CMSAPI.Controllers;
 public class ContentPlannerController : ControllerBase
 {
     private readonly IContentPlannerService _planner;
+    private readonly IContentOpsService _ops;
 
-    public ContentPlannerController(IContentPlannerService planner) => _planner = planner;
+    public ContentPlannerController(IContentPlannerService planner, IContentOpsService ops)
+    {
+        _planner = planner;
+        _ops = ops;
+    }
+
+    private ContentOpsActor Ops => new()
+    {
+        UserId = Actor.UserId, CanEdit = Actor.CanEdit,
+        Name = User.FindFirst("name")?.Value ?? User.FindFirst(ClaimTypes.Email)?.Value ?? "Someone",
+    };
 
     private ContentActor Actor => new()
     {
@@ -64,6 +75,37 @@ public class ContentPlannerController : ControllerBase
             ? d : DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
         return Ok(new { success = true, data = await _planner.MixAsync(m.Year, m.Month, ct) });
     }
+
+    // ── Publishing, results and consent (script 61) ──
+
+    [HttpGet("pieces/{id:guid}/checks")]
+    public async Task<IActionResult> Checks(Guid id, CancellationToken ct) => Ok(new { success = true, data = await _ops.ChecksAsync(id, ct) });
+
+    [HttpGet("due")]
+    public async Task<IActionResult> Due([FromQuery] string? date, CancellationToken ct) => Ok(new { success = true, data = await _ops.DueAsync(Day(date), ct), canEdit = Actor.CanEdit });
+
+    [HttpPost("channels/{id:guid}/compose")]
+    public async Task<IActionResult> ToCompose(Guid id, CancellationToken ct) => Reply(await _ops.ToComposeAsync(Ops, id, ct));
+
+    [HttpGet("results")]
+    public async Task<IActionResult> Results([FromQuery] string? month, CancellationToken ct)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
+        var m = DateOnly.TryParseExact((month ?? string.Empty) + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : today;
+        return Ok(new { success = true, data = await _ops.ResultsAsync(m.Year, m.Month, ct), canEdit = Actor.CanEdit });
+    }
+
+    [HttpPut("channels/{id:guid}/results")]
+    public async Task<IActionResult> SaveResults(Guid id, [FromBody] ContentResultSave save, CancellationToken ct) => Reply(await _ops.SaveResultsAsync(Ops, id, save, ct));
+
+    [HttpGet("consents")]
+    public async Task<IActionResult> Consents(CancellationToken ct) => Ok(new { success = true, data = await _ops.ConsentsAsync(ct), canEdit = Actor.CanEdit });
+
+    [HttpPost("consents")]
+    public async Task<IActionResult> AddConsent([FromBody] ContentConsentSave save, CancellationToken ct) => Reply(await _ops.SaveConsentAsync(Ops, null, save, ct));
+
+    [HttpPut("consents/{id:guid}")]
+    public async Task<IActionResult> SaveConsent(Guid id, [FromBody] ContentConsentSave save, CancellationToken ct) => Reply(await _ops.SaveConsentAsync(Ops, id, save, ct));
 
     [HttpGet("series")]
     public async Task<IActionResult> Series(CancellationToken ct) => Ok(new { success = true, data = await _planner.SeriesAsync(ct) });
