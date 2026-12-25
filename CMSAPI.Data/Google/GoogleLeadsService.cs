@@ -198,11 +198,13 @@ public class GoogleLeadsService : IGoogleLeadsService
         var answers = new List<GoogleLeadAnswer>();
         if (T(f.Organisation, 200) is { } org) answers.Add(new() { Name = "Organisation", Value = org });
         if (T(f.City, 100) is { } city) answers.Add(new() { Name = "City", Value = city });
+        if (T(f.State, 100) is { } st) answers.Add(new() { Name = "State", Value = st });
         if (T(f.Message, 2000) is { } msg) answers.Add(new() { Name = "Message", Value = msg });
         lead.AnswersJson = answers.Count == 0 ? null : GoogleShared.Write(answers);
 
         var crm = CrmLead(name, f.Organisation, phone, email, f.City, "WEBSITE", lead.UtmSource, lead.UtmMedium, lead.CampaignName,
             $"Website form ({GoogleShared.Sites.GetValueOrDefault(key, key)}{(lead.FormName != null ? ", " + lead.FormName : "")})" + (T(f.Message, 2000) is { } m ? ":\n" + m : ""));
+        crm.State = T(f.State, 100);
         lead.LeadId = crm.LeadId;
         _db.GoogleLeads.Add(lead);
         // The 1,000-doctor drive's page sends its campaign tag and the link's code: count it as a doctor joining.
