@@ -8,6 +8,11 @@
 #   Stage 3 — Deploy Dev   pull image → run on Dev VM  (develop, port 5002)
 #   Stage 4 — Deploy Prod  pull image → run on Prod VM (main, port 5002)
 #
+# Two images: cms-api (Dockerfile) and cms-video (Dockerfile.video), the Marketing → Videos worker with ffmpeg and the
+# Noto fonts. Both run on the same VM with the same env file; the video worker has no port. It is capped at
+# VIDEO_CPUS (default 2) CPUs and VIDEO_MEMORY (default 3g) so a long render never slows the API; set those as
+# repository variables to change them. Its working files live in the Docker volume cms-video-work.
+#
 # ─────────────────────────────────────────────────────────────────────────────
 # SECRETS:
 #   GHCR_TOKEN              GitHub PAT (write:packages + repo)
@@ -92,6 +97,7 @@ concurrency:
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/cms-api
+  VIDEO_IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/cms-video
   DOTNET_VERSION: '8.0'
   API_PROJECT: 'CMSAPI/CMSAPI.csproj'
   DOCKERFILE: 'Dockerfile'
@@ -119,6 +125,8 @@ jobs:
         run: |
           dotnet restore ${{ env.API_PROJECT }}
           dotnet build   ${{ env.API_PROJECT }} --configuration Release --no-restore
+          dotnet restore CMSVideoWorker/CMSVideoWorker.csproj
+          dotnet build   CMSVideoWorker/CMSVideoWorker.csproj --configuration Release --no-restore
 
 # ═══════════════════════════════════════════════════════════════════════════════
   docker:
@@ -160,6 +168,26 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
+      - name: Extract metadata (video worker)
+        id: vmeta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.VIDEO_IMAGE_NAME }}
+          tags: |
+            type=sha,prefix=,suffix=,format=short
+            type=ref,event=branch
+            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
+
+      - name: Build and push (video worker)
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: Dockerfile.video
+          push: true
+          tags: ${{ steps.vmeta.outputs.tags }}
+          cache-from: type=gha,scope=cms-video
+          cache-to: type=gha,mode=max,scope=cms-video
+
 # ═══════════════════════════════════════════════════════════════════════════════
   deploy-dev:
     name: "Stage 3 — Deploy → Dev"
@@ -176,6 +204,9 @@ jobs:
         uses: appleboy/ssh-action@v1.0.3
         env:
           IMAGE: ${{ env.IMAGE_NAME }}:${{ needs.docker.outputs.image_tag }}
+          VIDEO_IMAGE: ${{ env.VIDEO_IMAGE_NAME }}:${{ needs.docker.outputs.image_tag }}
+          VIDEO_CPUS: ${{ vars.VIDEO_CPUS || '2' }}
+          VIDEO_MEMORY: ${{ vars.VIDEO_MEMORY || '3g' }}
           GHCR_TOKEN: ${{ secrets.GHCR_TOKEN }}
           ACTOR: ${{ github.actor }}
           DB_CONN:     ${{ secrets.DEV_DB_CONNECTION }}
@@ -230,7 +261,7 @@ jobs:
           password: ${{ secrets.DEV_SSH_PASSWORD }}
           port: 22
           command_timeout: 10m
-          envs: IMAGE,GHCR_TOKEN,ACTOR,DB_CONN,JWT_SECRET,JWT_ISSUER,JWT_AUD,CMS_DB_CONN,CMS_ADMIN_EMAIL,CMS_ADMIN_PW,EASYHMS_SVC_KEY,SYMPTOM_ROUTER_SVC_KEY,RAD_SVC_KEY,HEALTH_WIKI_SVC_KEY,VITA_SVC_KEY,VITA_CMS_KEY,VITA_EVENTS_KEY,VITA_ACTOR_SECRET,VITA_URL,EASYHMS_API_URL,RETRAIN_TOKEN,SMTP_EMAIL,SMTP_PW,GROQ_API_KEY,WHATSAPP_PHONE_NUMBER_ID,WHATSAPP_ACCESS_TOKEN,NLP_ROUTER_API_KEY,STORAGE_ENDPOINT,STORAGE_ACCESS_KEY,STORAGE_SECRET_KEY,STORAGE_REGION,DOCS_BUCKET,DOCS_FOLDER,WA_MKT_PHONE_ID,WA_MKT_WABA_ID,WA_MKT_TOKEN,WA_MKT_VERIFY,META_APP_ID,META_APP_SECRET,CLAUDE_CMS_WEB,CLAUDE_API_URL
+          envs: IMAGE,VIDEO_IMAGE,VIDEO_CPUS,VIDEO_MEMORY,GHCR_TOKEN,ACTOR,DB_CONN,JWT_SECRET,JWT_ISSUER,JWT_AUD,CMS_DB_CONN,CMS_ADMIN_EMAIL,CMS_ADMIN_PW,EASYHMS_SVC_KEY,SYMPTOM_ROUTER_SVC_KEY,RAD_SVC_KEY,HEALTH_WIKI_SVC_KEY,VITA_SVC_KEY,VITA_CMS_KEY,VITA_EVENTS_KEY,VITA_ACTOR_SECRET,VITA_URL,EASYHMS_API_URL,RETRAIN_TOKEN,SMTP_EMAIL,SMTP_PW,GROQ_API_KEY,WHATSAPP_PHONE_NUMBER_ID,WHATSAPP_ACCESS_TOKEN,NLP_ROUTER_API_KEY,STORAGE_ENDPOINT,STORAGE_ACCESS_KEY,STORAGE_SECRET_KEY,STORAGE_REGION,DOCS_BUCKET,DOCS_FOLDER,WA_MKT_PHONE_ID,WA_MKT_WABA_ID,WA_MKT_TOKEN,WA_MKT_VERIFY,META_APP_ID,META_APP_SECRET,CLAUDE_CMS_WEB,CLAUDE_API_URL
           script: |
             set -e
             : "${DB_CONN:?DEV_DB_CONNECTION is empty}"
@@ -290,6 +321,18 @@ jobs:
             docker rm -f cms-api-dev 2>/dev/null || true
             docker run -d --name cms-api-dev --restart unless-stopped \
               --network host --env-file "$ENVFILE" "$IMAGE_LC"
+
+            # Marketing → Videos worker: same env file, no port, its own CPU and memory cap.
+            VIDEO_LC=$(printf '%s' "$VIDEO_IMAGE" | tr '[:upper:]' '[:lower:]')
+            if docker pull "$VIDEO_LC"; then
+              docker rm -f cms-video-dev 2>/dev/null || true
+              docker run -d --name cms-video-dev --restart unless-stopped \
+                --network host --env-file "$ENVFILE" \
+                --cpus "${VIDEO_CPUS:-2}" --memory "${VIDEO_MEMORY:-3g}" \
+                -v cms-video-work:/work "$VIDEO_LC"
+            else
+              echo "::warning::The video worker image could not be pulled; Marketing → Videos will wait until it runs."
+            fi
             docker image prune -f || true
 
       - name: Health check
@@ -437,8 +480,12 @@ jobs:
       - name: Pull & restart container
         env:
           IMAGE: "${{ env.IMAGE_NAME }}:${{ needs.docker.outputs.image_tag }}"
+          VIDEO_IMAGE: "${{ env.VIDEO_IMAGE_NAME }}:${{ needs.docker.outputs.image_tag }}"
+          VIDEO_CPUS: ${{ vars.VIDEO_CPUS || '2' }}
+          VIDEO_MEMORY: ${{ vars.VIDEO_MEMORY || '3g' }}
         run: |
           IMAGE_LC=$(printf '%s' "$IMAGE" | tr '[:upper:]' '[:lower:]')
+          VIDEO_LC=$(printf '%s' "$VIDEO_IMAGE" | tr '[:upper:]' '[:lower:]')
           ssh -i /tmp/deploy_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
               ${{ secrets.PROD_SSH_USER }}@${{ secrets.PROD_SSH_HOST }} \
               "set -e; \
@@ -451,6 +498,13 @@ jobs:
                docker rm -f cms-api-prod 2>/dev/null || true; \
                docker run -d --name cms-api-prod --restart unless-stopped \
                  --network host --env-file /opt/cms-prod/prod.env '$IMAGE_LC'; \
+               if docker pull '$VIDEO_LC'; then \
+                 docker rm -f cms-video-prod 2>/dev/null || true; \
+                 docker run -d --name cms-video-prod --restart unless-stopped \
+                   --network host --env-file /opt/cms-prod/prod.env \
+                   --cpus '$VIDEO_CPUS' --memory '$VIDEO_MEMORY' \
+                   -v cms-video-work:/work '$VIDEO_LC'; \
+               else echo 'video worker image could not be pulled; Marketing → Videos waits until it runs' >&2; fi; \
                docker image prune -f"
 
       - name: Health check

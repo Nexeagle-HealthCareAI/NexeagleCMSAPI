@@ -66,6 +66,9 @@ public class CmsDbContext : DbContext
     public DbSet<ContentConsent> ContentConsents => Set<ContentConsent>();
     public DbSet<DriveLink> DriveLinks => Set<DriveLink>();
     public DbSet<DriveJoin> DriveJoins => Set<DriveJoin>();
+    public DbSet<Video> Videos => Set<Video>();
+    public DbSet<VideoAsset> VideoAssets => Set<VideoAsset>();
+    public DbSet<VideoWorkerBeat> VideoWorkerBeats => Set<VideoWorkerBeat>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<SeoPage> SeoPages => Set<SeoPage>();
@@ -1257,6 +1260,39 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Via).HasMaxLength(10).IsRequired();
             e.Property(x => x.Code).HasMaxLength(20);
             e.Property(x => x.Platform).HasMaxLength(20);
+        });
+        b.Entity<Video>(e =>
+        {
+            e.ToTable("Videos");
+            e.HasKey(x => x.VideoId);
+            e.Property(x => x.VideoId).ValueGeneratedNever();
+            e.Property(x => x.Title).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Brand).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Lang).HasMaxLength(10).IsRequired();
+            e.Property(x => x.People).HasMaxLength(400);
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.SourceName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ApprovedByName).HasMaxLength(200);
+            e.Property(x => x.Error).HasMaxLength(600);
+            e.Property(x => x.CreatedByName).HasMaxLength(200);
+        });
+        b.Entity<VideoAsset>(e =>
+        {
+            e.ToTable("VideoAssets");
+            e.HasKey(x => x.AssetId);
+            e.Property(x => x.AssetId).ValueGeneratedNever();
+            e.Property(x => x.Kind).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Brand).HasMaxLength(20);
+            e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            e.Property(x => x.FileKey).HasMaxLength(400).IsRequired();
+            e.Property(x => x.CreatedByName).HasMaxLength(200);
+        });
+        b.Entity<VideoWorkerBeat>(e =>
+        {
+            e.ToTable("VideoWorkerBeat");
+            e.HasKey(x => x.BeatId);
+            e.Property(x => x.BeatId).ValueGeneratedNever();
+            e.Property(x => x.Info).HasMaxLength(400);
         });
         b.Entity<BrandQuestion>(e =>
         {

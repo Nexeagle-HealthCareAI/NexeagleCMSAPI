@@ -34,7 +34,7 @@ public static class ContentGuardrails
     private static bool Names(string text, string name) =>
         name.Trim().Length >= 3 && Regex.IsMatch(text, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(name.Trim())}(?![\p{{L}}\p{{N}}])", RegexOptions.IgnoreCase);
 
-    public static Result Check(string? text, IEnumerable<Consent> consents, DateOnly today, string? recordingNote = null)
+    public static Result Check(string? text, IEnumerable<Consent> consents, DateOnly today, string? recordingNote = null, bool video = false)
     {
         var r = new Result();
         var t = text ?? string.Empty;
@@ -46,6 +46,7 @@ public static class ContentGuardrails
             if (c.Status != "agreed") r.Must.Add($"\"{c.Name}\" is named, but their consent is {(c.Status == "asked" ? "not given yet" : c.Status)}: take the name out or get it in writing first.");
             else if (c.Until is { } u && u < today) r.Must.Add($"\"{c.Name}\" agreed only until {u:d MMM yyyy}: ask again before naming them.");
             else if (!covers.Contains("name", StringComparer.OrdinalIgnoreCase)) r.Must.Add($"\"{c.Name}\" agreed to {string.Join(", ", covers)}, not to being named.");
+            else if (video && !covers.Contains("video", StringComparer.OrdinalIgnoreCase)) r.Must.Add($"\"{c.Name}\" agreed to {string.Join(", ", covers)}, not to being in a video.");
         }
         if (Phone.Match(t) is { Success: true } p) r.Must.Add($"Take out \"{p.Value}\": no phone numbers of patients or staff in posts.");
         if (PatientIds.Match(t) is { Success: true } id) r.Must.Add($"Take out \"{id.Value}\": no patient details, IDs or records in posts.");

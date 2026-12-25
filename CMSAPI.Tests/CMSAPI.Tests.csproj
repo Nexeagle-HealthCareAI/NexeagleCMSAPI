@@ -21,6 +21,7 @@
     <ProjectReference Include="..\CMSAPI\CMSAPI.csproj" />
     <ProjectReference Include="..\CMSAPI.Data\CMSAPI.Data.csproj" />
     <ProjectReference Include="..\CMSAPI.Application\CMSAPI.Application.csproj" />
+    <ProjectReference Include="..\CMSVideoWorker\CMSVideoWorker.csproj" />
   </ItemGroup>
 
 </Project>
