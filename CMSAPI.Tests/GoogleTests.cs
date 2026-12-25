@@ -196,7 +196,7 @@ public class GoogleTests
         using var db = NewDb();
         Account(db);
         var f = Web("9800000061", null);
-        f.UtmSource = "linkedin"; f.UtmMedium = "social"; f.UtmCampaign = "1000-doctors"; f.UtmContent = "li-0111";
+        f.UtmSource = "linkedin"; f.UtmMedium = "social"; f.UtmCampaign = "1000-doctors"; f.UtmContent = "li-0111"; f.State = "Bihar";
         var r = await Leads(db, new FakeGoogle()).IngestWebsiteLeadAsync("nexeagle", f, "203.0.113.9");
         Assert.True(r.Ok, r.Message);
         var join = Assert.Single(db.DriveJoins);
@@ -205,6 +205,7 @@ public class GoogleTests
         Assert.Equal("linkedin", join.Platform);
         Assert.Equal(db.CmsSalesLeads.Single().LeadId, join.LeadId);
         Assert.Equal("CLINIC", db.CmsSalesLeads.Single().FacilityType);
+        Assert.Equal("Bihar", db.CmsSalesLeads.Single().State);
 
         Assert.True((await Leads(db, new FakeGoogle()).IngestWebsiteLeadAsync("nexeagle", Web("9800000062", null), "203.0.113.9")).Ok);
         Assert.Single(db.DriveJoins);

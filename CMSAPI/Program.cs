@@ -278,6 +278,9 @@ builder.Services.AddScoped<IContentOpsService, CMSAPI.Data.Marketing.ContentOpsS
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.ContentOpsTools>();
 builder.Services.AddHostedService<CMSAPI.Services.ContentComposeSyncWorker>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.DriveTools>();
+// Marketing → Videos (script 62): uploads, plans and approvals here; writing out and rendering in the video worker container.
+builder.Services.AddScoped<IVideoService, CMSAPI.Data.Marketing.VideoService>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.VideoTools>();
 // Docs tab: uploaded files go to the S3-compatible store (MinIO / E2E Object Storage) when all three
 // settings are there; without them pages still work and uploads are refused with a clear message.
 // The deploy workflow writes them (Storage__PublicBaseUrl, Storage__Minio__AccessKey, __SecretKey).

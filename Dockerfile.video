@@ -1,0 +1,23 @@
+# CMS video worker (Marketing → Videos, script 62): its own container beside cms-api, with ffmpeg and the Noto fonts
+# the captions need (Devanagari for Hindi, Noto Sans for English). Same env file as the API: the CMS database, the
+# Docs object store and the Groq key. Built and run by .github/workflows/deploy-api.yml as cms-video-dev / cms-video-prod.
+FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
+WORKDIR /src
+COPY ["CMSVideoWorker/CMSVideoWorker.csproj",         "CMSVideoWorker/"]
+COPY ["CMSAPI.Application/CMSAPI.Application.csproj", "CMSAPI.Application/"]
+COPY ["CMSAPI.Domain/CMSAPI.Domain.csproj",           "CMSAPI.Domain/"]
+COPY ["CMSAPI.Data/CMSAPI.Data.csproj",               "CMSAPI.Data/"]
+RUN dotnet restore "CMSVideoWorker/CMSVideoWorker.csproj"
+COPY . .
+RUN dotnet publish "CMSVideoWorker/CMSVideoWorker.csproj" -c Release -o /app/publish /p:UseAppHost=false
+
+FROM mcr.microsoft.com/dotnet/runtime:8.0 AS final
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ffmpeg fonts-noto-core fontconfig \
+ && fc-cache -f \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /app/publish .
+ENV VideoWorker__WorkDir=/work
+VOLUME ["/work"]
+ENTRYPOINT ["dotnet", "CMSVideoWorker.dll"]

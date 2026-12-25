@@ -89,11 +89,14 @@ public class ContentOpsService : IContentOpsService
 
         var now = _now();
         var schedule = c.ScheduledAt is { } at && at >= now.AddMinutes(15);
+        // A video made for this piece and approved in Marketing → Videos goes on as a Reel (the upright version).
+        var video = await ApprovedVideoAsync(_db, p.ContentId, c.Platform, ct);
         var save = new SocialDraftSave
         {
             AccountId = accountId, Title = p.Title.Length > 150 ? p.Title[..150] : p.Title,
             ToFacebook = c.Platform == "facebook", ToInstagram = c.Platform == "instagram",
-            Kind = c.Platform == "instagram" ? "Photo" : "Text",
+            Kind = video != null ? "Reel" : c.Platform == "instagram" ? "Photo" : "Text",
+            Media = video != null ? new List<SocialMediaRef> { video } : new List<SocialMediaRef>(),
             FacebookCaption = c.Platform == "facebook" ? p.MainText : null, InstagramCaption = c.Platform == "instagram" ? p.MainText : null,
             WhenMode = schedule ? "schedule" : "approved", ScheduledAt = schedule ? c.ScheduledAt : null,
         };
@@ -108,8 +111,24 @@ public class ContentOpsService : IContentOpsService
         await _db.SaveChangesAsync(ct);
         var piece = await _planner.PieceAsync(p.ContentId, ct);
         return piece.Ok
-            ? WorkResult<PlannerPieceDto>.Success(piece.Data!, c.Platform == "instagram" ? "In Social → Compose: add the picture there and send it for approval." : "In Social → Compose: check it and send it for approval there.")
+            ? WorkResult<PlannerPieceDto>.Success(piece.Data!, video != null ? "In Social → Compose with the approved video: check it and send it for approval there."
+                : c.Platform == "instagram" ? "In Social → Compose: add the picture there and send it for approval." : "In Social → Compose: check it and send it for approval there.")
             : piece;
+    }
+
+    /// <summary>
+    /// The approved version of the newest approved video for a piece, as a Compose file: the upright shape for
+    /// Instagram and Facebook Reels, else the square, else whatever was rendered. Null when there is none.
+    /// </summary>
+    public static async Task<SocialMediaRef?> ApprovedVideoAsync(CmsDbContext db, Guid contentId, string platform, CancellationToken ct = default)
+    {
+        var v = await db.Videos.AsNoTracking().Where(x => x.ContentId == contentId && x.ApprovedVersion != null)
+            .OrderByDescending(x => x.ApprovedAt).FirstOrDefaultAsync(ct);
+        if (v == null) return null;
+        var versions = VideoRules.Versions(v.VersionsJson).Where(x => x.N == v.ApprovedVersion).ToList();
+        var pick = versions.FirstOrDefault(x => x.Shape == "9x16") ?? versions.FirstOrDefault(x => x.Shape == "1x1") ?? versions.FirstOrDefault();
+        if (pick == null || !pick.Key.StartsWith("social/media/", StringComparison.Ordinal)) return null;
+        return new SocialMediaRef { Key = pick.Key, Mime = "video/mp4", Name = $"{VideoRules.Slug(v.Title)}-v{pick.N}-{pick.Shape}.mp4", Size = pick.Bytes };
     }
 
     public async Task<int> SyncComposeAsync(CancellationToken ct = default)

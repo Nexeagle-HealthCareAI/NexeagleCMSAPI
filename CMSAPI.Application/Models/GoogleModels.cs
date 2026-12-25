@@ -367,6 +367,8 @@ public class GoogleWebsiteLead
     public string? Email { get; set; }
     public string? Organisation { get; set; }
     public string? City { get; set; }
+    /// <summary>The state, from the 1,000-doctor drive page (for the counter by state).</summary>
+    public string? State { get; set; }
     public string? Message { get; set; }
     public string? Page { get; set; }
     public string? Gclid { get; set; }
