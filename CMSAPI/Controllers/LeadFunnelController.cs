@@ -20,8 +20,15 @@ namespace CMSAPI.Controllers;
 public class LeadFunnelController : ControllerBase
 {
     private readonly ILeadFunnelService _funnel;
+    private readonly ILeadReports _reports;
 
-    public LeadFunnelController(ILeadFunnelService funnel) => _funnel = funnel;
+    public LeadFunnelController(ILeadFunnelService funnel, ILeadReports reports)
+    {
+        _funnel = funnel;
+        _reports = reports;
+    }
+
+    private Guid? Me => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
     private LeadActor Actor => new()
     {
@@ -47,6 +54,30 @@ public class LeadFunnelController : ControllerBase
         },
         canEdit = Actor.CanEdit,
     });
+
+    /// <summary>The funnel for leads that first came in between from and to (India dates), with filters.</summary>
+    [HttpGet("funnel")]
+    public async Task<IActionResult> Funnel([FromQuery] LeadQuery q, CancellationToken ct) =>
+        Ok(new { success = true, data = await _reports.FunnelAsync(q, Me, ct) });
+
+    /// <summary>What each channel brought, and what the paid ones cost.</summary>
+    [HttpGet("channels")]
+    public async Task<IActionResult> Channels([FromQuery] LeadQuery q, CancellationToken ct) =>
+        Ok(new { success = true, data = await _reports.ChannelsAsync(q, Me, ct) });
+
+    /// <summary>Open leads by stage, and the Today items.</summary>
+    [HttpGet("board")]
+    public async Task<IActionResult> Board([FromQuery] LeadBoardQuery q, CancellationToken ct) =>
+        Ok(new { success = true, data = await _reports.BoardAsync(q, Me, ct), canEdit = Actor.CanEdit });
+
+    [HttpGet("today")]
+    public async Task<IActionResult> Today(CancellationToken ct) => Ok(new { success = true, data = await _reports.TodayAsync(Me, ct) });
+
+    [HttpPost("{id:guid}/log")]
+    public async Task<IActionResult> Log(Guid id, [FromBody] LeadLogRequest b, CancellationToken ct) => Reply(await _funnel.LogAsync(Actor, id, b, ct));
+
+    [HttpPost("{id:guid}/demo")]
+    public async Task<IActionResult> Demo(Guid id, [FromBody] LeadDemoOutcomeRequest b, CancellationToken ct) => Reply(await _funnel.DemoOutcomeAsync(Actor, id, b, ct));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)
