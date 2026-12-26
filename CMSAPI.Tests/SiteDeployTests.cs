@@ -74,6 +74,19 @@ public class SiteDeployTests
         new(id, sha, branch, ev, status, conclusion, _now.AddMinutes(-minutesAgo), _now.AddMinutes(-minutesAgo + 4), $"https://github.com/x/y/actions/runs/{id}", "Commit " + sha[..4]);
 
     [Fact]
+    public void Doctor_Dekhos_missing_check_page_is_put_right_once_and_a_teams_own_list_is_left_alone()
+    {
+        var dd = new SiteRepo { Site = "doctordekho", CheckPaths = "/specialties,/llms.txt" };
+        Assert.True(DeployService.FixCheckPaths(dd));
+        Assert.Equal("/specialties/urology/purnea-bihar,/about,/llms.txt", dd.CheckPaths);
+        Assert.False(DeployService.FixCheckPaths(dd));
+        var own = new SiteRepo { Site = "doctordekho", CheckPaths = "/about" };
+        Assert.False(DeployService.FixCheckPaths(own));
+        Assert.Equal("/about", own.CheckPaths);
+        Assert.False(DeployService.FixCheckPaths(new SiteRepo { Site = "nexeagle", CheckPaths = "/specialties,/llms.txt" }));
+    }
+
+    [Fact]
     public void Tags_and_statuses()
     {
         Assert.Equal("dev-abc1234", DeployService.TagFor("dev", "ABC1234DEF"));

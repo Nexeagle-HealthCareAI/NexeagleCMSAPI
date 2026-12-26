@@ -217,6 +217,18 @@ public class DeployService : IDeployService
 
     private static string Label(string env) => env == "dev" ? "Dev" : "Prod";
 
+    /// <summary>
+    /// Script 63 gave Doctor Dekho the check page /specialties, which the site does not have (404), so every Prod deploy
+    /// failed its check and was rolled back. Put right here on the next sync, so it needs no script run by hand; a list
+    /// the team changed since is left alone.
+    /// </summary>
+    internal static bool FixCheckPaths(SiteRepo repo)
+    {
+        if (repo.Site != "doctordekho" || repo.CheckPaths != "/specialties,/llms.txt") return false;
+        repo.CheckPaths = "/specialties/urology/purnea-bihar,/about,/llms.txt";
+        return true;
+    }
+
     // ───────────────────────────── Sync, check, automatic rollback ─────────────────────────────
 
     public async Task<int> SyncAsync(CancellationToken ct = default)
@@ -225,6 +237,7 @@ public class DeployService : IDeployService
         var changed = 0;
         foreach (var repo in await _db.SiteRepos.ToListAsync(ct))
         {
+            if (FixCheckPaths(repo)) { await _db.SaveChangesAsync(ct); changed++; }
             try { changed += await SyncSiteAsync(repo, ct); }
             catch (GitHubException ex) { _logger?.LogWarning("Deploys: {Site} could not be read from GitHub: {Message}", repo.Site, ex.Message); }
         }
