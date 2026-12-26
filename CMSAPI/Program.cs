@@ -282,6 +282,10 @@ builder.Services.AddHttpClient<CMSAPI.Application.Models.IGitHubApp, CMSAPI.Data
 builder.Services.AddHttpClient<CMSAPI.Application.Models.ISiteChecker, CMSAPI.Data.GitHub.HttpSiteChecker>();
 builder.Services.AddScoped<IDeployService, CMSAPI.Data.Website.DeployService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.DeployTools>();
+// Manage Website → Changes: the same GitHub App client, for pull requests and files (script 64).
+builder.Services.AddTransient<CMSAPI.Application.Models.IGitHubPulls>(sp => (CMSAPI.Data.GitHub.GitHubAppClient)sp.GetRequiredService<CMSAPI.Application.Models.IGitHubApp>());
+builder.Services.AddScoped<IPullService, CMSAPI.Data.Website.PullService>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.PullTools>();
 builder.Services.AddHostedService<CMSAPI.Services.SiteDeployWorker>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.DriveTools>();
 // Marketing → Videos (script 62): uploads, plans and approvals here; writing out and rendering in the video worker container.

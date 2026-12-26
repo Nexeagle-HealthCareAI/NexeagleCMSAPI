@@ -15,9 +15,10 @@ namespace CMSAPI.Data.GitHub;
 /// GitHub as the "NexEagle CMS" GitHub App, installed on NexEagleWebsite and DoctorDekhoWeb only. GitHub__AppId and
 /// GitHub__PrivateKey (the app's .pem, newlines as \n) or GitHub__PrivateKeyBase64 on the server. The app signs a
 /// 9-minute JWT, swaps it for an installation token (cached until 5 minutes before it ends) and calls the REST API.
-/// Permissions the app needs: Actions read and write, Contents read and write, Metadata read, Deployments read.
+/// Permissions the app needs: Actions read and write, Contents read and write, Pull requests read and write, Metadata
+/// read, Deployments read.
 /// </summary>
-public class GitHubAppClient : IGitHubApp
+public class GitHubAppClient : IGitHubApp, IGitHubPulls
 {
     private readonly HttpClient _http;
     private readonly ILogger<GitHubAppClient> _logger;
@@ -111,8 +112,9 @@ public class GitHubAppClient : IGitHubApp
         throw new GitHubException((int)res.StatusCode, (int)res.StatusCode switch
         {
             401 => "GitHub refused the CMS's sign-in. Check GitHub__AppId and the private key on the server.",
-            403 => "The NexEagle CMS GitHub App is not allowed to do that. Check its permissions (Actions and Contents: read and write) " + (message != null ? $"({message})" : ""),
+            403 => "The NexEagle CMS GitHub App is not allowed to do that. Check its permissions (Actions, Contents and Pull requests: read and write) " + (message != null ? $"({message})" : ""),
             404 => "GitHub could not find that (repo, branch or workflow).",
+            405 => message ?? "GitHub cannot merge this pull request yet.",
             409 => message ?? "GitHub could not merge: the branches conflict.",
             422 => message ?? "GitHub did not accept the request.",
             _ => $"GitHub answered {(int)res.StatusCode}" + (message != null ? $": {message}" : "."),
@@ -170,6 +172,114 @@ public class GitHubAppClient : IGitHubApp
         // 201 with the merge commit; 204 when base already has everything (no body).
         var m = await SendAsync(owner, repo, HttpMethod.Post, $"repos/{owner}/{repo}/merges", new { @base, head, commit_message = message }, ct);
         return m == null ? null : Commit(m);
+    }
+
+    // ───────────────────────────── Pull requests (Manage Website → Changes) ─────────────────────────────
+
+    private static DateTime When(JsonNode? n) =>
+        DateTime.TryParse(n?.GetValue<string>(), null, System.Globalization.DateTimeStyles.AdjustToUniversal, out var d) ? d : DateTime.UtcNow;
+
+    private static GitPull Pull(JsonNode p) => new(
+        p["number"]!.GetValue<int>(), p["title"]?.GetValue<string>() ?? "", p["body"]?.GetValue<string>(),
+        p["head"]?["ref"]?.GetValue<string>() ?? "", p["base"]?["ref"]?.GetValue<string>() ?? "", p["head"]?["sha"]?.GetValue<string>() ?? "",
+        p["user"]?["login"]?.GetValue<string>(), p["draft"]?.GetValue<bool>() ?? false, p["state"]?.GetValue<string>() ?? "open",
+        p["merged"]?.GetValue<bool>() ?? p["merged_at"] is not null, p["mergeable"]?.GetValue<bool?>(), p["mergeable_state"]?.GetValue<string>(),
+        p["html_url"]?.GetValue<string>() ?? "", When(p["created_at"]), When(p["updated_at"]),
+        p["changed_files"]?.GetValue<int>() ?? 0, p["additions"]?.GetValue<int>() ?? 0, p["deletions"]?.GetValue<int>() ?? 0);
+
+    private static string PathPart(string path) => string.Join("/", path.Trim('/').Split('/').Select(Uri.EscapeDataString));
+
+    public async Task<List<GitPull>> PullsAsync(string owner, string repo, int count, CancellationToken ct = default)
+    {
+        var r = await SendAsync(owner, repo, HttpMethod.Get, $"repos/{owner}/{repo}/pulls?state=open&sort=updated&direction=desc&per_page={Math.Clamp(count, 1, 50)}", null, ct);
+        return (r as JsonArray ?? new JsonArray()).Where(x => x != null).Select(x => Pull(x!)).ToList();
+    }
+
+    public async Task<GitPull?> PullAsync(string owner, string repo, int number, CancellationToken ct = default)
+    {
+        var r = await SendAsync(owner, repo, HttpMethod.Get, $"repos/{owner}/{repo}/pulls/{number}", null, ct, allow404: true);
+        return r == null ? null : Pull(r);
+    }
+
+    public async Task<List<GitPullFile>> PullFilesAsync(string owner, string repo, int number, CancellationToken ct = default)
+    {
+        var r = await SendAsync(owner, repo, HttpMethod.Get, $"repos/{owner}/{repo}/pulls/{number}/files?per_page=100", null, ct);
+        return (r as JsonArray ?? new JsonArray()).Where(x => x != null).Select(x => new GitPullFile(
+            x!["filename"]?.GetValue<string>() ?? "", x["status"]?.GetValue<string>() ?? "", x["additions"]?.GetValue<int>() ?? 0,
+            x["deletions"]?.GetValue<int>() ?? 0, x["patch"]?.GetValue<string>())).ToList();
+    }
+
+    public async Task<List<GitRun>> RunsForShaAsync(string owner, string repo, string sha, CancellationToken ct = default)
+    {
+        var r = await SendAsync(owner, repo, HttpMethod.Get, $"repos/{owner}/{repo}/actions/runs?head_sha={Uri.EscapeDataString(sha)}&per_page=20", null, ct);
+        var list = new List<GitRun>();
+        foreach (var x in r?["workflow_runs"] as JsonArray ?? new JsonArray())
+        {
+            if (x == null) continue;
+            list.Add(new GitRun(x["id"]!.GetValue<long>(), x["head_sha"]?.GetValue<string>() ?? sha, x["head_branch"]?.GetValue<string>() ?? "",
+                x["event"]?.GetValue<string>() ?? "", x["status"]?.GetValue<string>() ?? "", x["conclusion"]?.GetValue<string>(),
+                When(x["created_at"]), When(x["updated_at"]), x["html_url"]?.GetValue<string>() ?? "", x["display_title"]?.GetValue<string>()));
+        }
+        return list;
+    }
+
+    public async Task<GitFile?> FileAsync(string owner, string repo, string path, string branch, CancellationToken ct = default)
+    {
+        var clean = path.Trim().Trim('/');
+        var r = await SendAsync(owner, repo, HttpMethod.Get, $"repos/{owner}/{repo}/contents/{PathPart(clean)}?ref={Uri.EscapeDataString(branch)}", null, ct, allow404: true);
+        if (r == null) return null;
+        if (r is JsonArray items)
+        {
+            var entries = items.Where(i => i != null).Select(i => (i!["name"]?.GetValue<string>() ?? "") + (i["type"]?.GetValue<string>() == "dir" ? "/" : ""))
+                .OrderBy(n => !n.EndsWith('/')).ThenBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
+            return new GitFile(clean, true, null, entries, entries.Count);
+        }
+        var size = r["size"]?.GetValue<int>() ?? 0;
+        string? text = null;
+        if (r["encoding"]?.GetValue<string>() == "base64" && r["content"]?.GetValue<string>() is { Length: > 0 } b64)
+        {
+            var bytes = Convert.FromBase64String(b64.Replace("\n", "").Replace("\r", ""));
+            text = bytes.Take(8000).Contains((byte)0) ? null : Encoding.UTF8.GetString(bytes);
+        }
+        return new GitFile(clean, false, text, new List<string>(), size);
+    }
+
+    public async Task<GitCommit> CommitToNewBranchAsync(string owner, string repo, string @base, string branch, string message, IReadOnlyList<GitFileChange> files, CancellationToken ct = default)
+    {
+        var baseRef = await SendAsync(owner, repo, HttpMethod.Get, $"repos/{owner}/{repo}/git/ref/heads/{PathPart(@base)}", null, ct);
+        var baseSha = baseRef?["object"]?["sha"]?.GetValue<string>() ?? throw new GitHubException(404, $"There is no branch {@base}.");
+        var baseCommit = await SendAsync(owner, repo, HttpMethod.Get, $"repos/{owner}/{repo}/git/commits/{baseSha}", null, ct);
+        var baseTree = baseCommit?["tree"]?["sha"]?.GetValue<string>() ?? throw new GitHubException(502, "GitHub did not give the branch's files.");
+        var entries = files.Select(f => f.Content == null
+            ? (object)new Dictionary<string, object?> { ["path"] = f.Path, ["mode"] = "100644", ["type"] = "blob", ["sha"] = null }
+            : new Dictionary<string, object?> { ["path"] = f.Path, ["mode"] = "100644", ["type"] = "blob", ["content"] = f.Content }).ToList();
+        var tree = await SendAsync(owner, repo, HttpMethod.Post, $"repos/{owner}/{repo}/git/trees", new { base_tree = baseTree, tree = entries }, ct);
+        var treeSha = tree?["sha"]?.GetValue<string>() ?? throw new GitHubException(502, "GitHub did not make the change.");
+        var commit = await SendAsync(owner, repo, HttpMethod.Post, $"repos/{owner}/{repo}/git/commits", new { message, tree = treeSha, parents = new[] { baseSha } }, ct);
+        var sha = commit?["sha"]?.GetValue<string>() ?? throw new GitHubException(502, "GitHub did not make the commit.");
+        await SendAsync(owner, repo, HttpMethod.Post, $"repos/{owner}/{repo}/git/refs", new { @ref = "refs/heads/" + branch, sha }, ct);
+        return new GitCommit(sha, message.Split('\n')[0], "NexEagle CMS", DateTime.UtcNow);
+    }
+
+    public async Task<GitPull> OpenPullAsync(string owner, string repo, string head, string @base, string title, string body, CancellationToken ct = default)
+    {
+        var r = await SendAsync(owner, repo, HttpMethod.Post, $"repos/{owner}/{repo}/pulls", new { title, head, @base, body }, ct);
+        return Pull(r ?? throw new GitHubException(502, "GitHub did not open the pull request."));
+    }
+
+    public async Task<string> MergePullAsync(string owner, string repo, int number, string sha, string title, CancellationToken ct = default)
+    {
+        var r = await SendAsync(owner, repo, HttpMethod.Put, $"repos/{owner}/{repo}/pulls/{number}/merge", new { sha, merge_method = "squash", commit_title = title }, ct);
+        return r?["sha"]?.GetValue<string>() ?? "";
+    }
+
+    public async Task ClosePullAsync(string owner, string repo, int number, CancellationToken ct = default) =>
+        await SendAsync(owner, repo, HttpMethod.Patch, $"repos/{owner}/{repo}/pulls/{number}", new { state = "closed" }, ct);
+
+    public async Task DeleteBranchAsync(string owner, string repo, string branch, CancellationToken ct = default)
+    {
+        try { await SendAsync(owner, repo, HttpMethod.Delete, $"repos/{owner}/{repo}/git/refs/heads/{PathPart(branch)}", null, ct, allow404: true); }
+        catch (GitHubException ex) when (ex.Status == 422) { /* already gone */ }
     }
 }
 
