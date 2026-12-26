@@ -222,7 +222,7 @@ public class WebsiteRulesTests
     private static JsonElement Args(object o) => JsonDocument.Parse(JsonSerializer.Serialize(o)).RootElement.Clone();
 
     [Fact]
-    public async Task Claude_drafts_page_text_but_never_puts_it_live()
+    public async Task Claude_drafts_page_text_and_puts_it_live_only_with_publish()
     {
         var fake = new FakeWebsite();
         var tools = new WebsiteTools(fake);
@@ -231,6 +231,8 @@ public class WebsiteRulesTests
         var names = tools.List(Person("website.view", "website.edit")).Select(t => t.Name).ToList();
         Assert.Contains("page_text_suggest", names);
         Assert.DoesNotContain(names, n => n.Contains("apply") || n.Contains("publish") || n.Contains("delete") || n.Contains("place_add"));
+        // "All automatic" (26 Dec 2026): someone who may publish in the CMS can have Claude put page text live, after the content check.
+        Assert.Contains("page_text_apply", tools.List(Person("website.view", "website.edit", "website.publish")).Select(t => t.Name));
 
         var refused = await tools.CallAsync(Person("website.view"), "page_text_suggest", Args(new { path = "/x", title = "T" }));
         Assert.True(refused.IsError);
@@ -241,7 +243,7 @@ public class WebsiteRulesTests
         }));
         Assert.False(r.IsError, r.Text);
         var (actor, save) = fake.Drafts.Single();
-        Assert.False(actor.CanPublish);                         // even for someone who could publish in the CMS
+        Assert.True(actor.CanPublish);                          // the person may publish, so Claude may too (page_text_apply)
         Assert.Equal("Tasquil Noori (via Claude)", actor.Name);
         Assert.Single(save.Faq!);
         Assert.Contains("Nothing is live yet", r.Text);

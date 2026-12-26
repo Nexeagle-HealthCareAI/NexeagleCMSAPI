@@ -1013,6 +1013,10 @@ public class CmsDbContext : DbContext
             e.Property(x => x.DraftTitle).HasMaxLength(200);
             e.Property(x => x.DraftDescription).HasMaxLength(400);
             e.Property(x => x.DraftIntro).HasMaxLength(4000);
+            e.Property(x => x.IntroHi).HasMaxLength(2000);
+            e.Property(x => x.DraftIntroHi).HasMaxLength(2000);
+            e.Property(x => x.AboutJson).HasMaxLength(2000);
+            e.Property(x => x.DraftAboutJson).HasMaxLength(2000);
             e.Property(x => x.DraftNote).HasMaxLength(1000);
             e.Property(x => x.DraftByName).HasMaxLength(200);
             e.Property(x => x.LiveByName).HasMaxLength(200);

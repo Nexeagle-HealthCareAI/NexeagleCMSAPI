@@ -97,40 +97,11 @@ public class PullService : IPullService
         return null;
     }
 
-    private static readonly Regex Nmc = new(
-        @"\b(guarantee[ds]?|no\.?\s?1\b|number\s?one|best\s+(doctors?|hospitals?|surgeons?|clinics?|treatments?|urologists?|specialists?)|top\s+(doctors?|hospitals?|surgeons?|urologists?|specialists?)|miracles?|cure[ds]?\b|100\s?%\s?(cure|success|safe|results?|recovery)|zero\s+(risk|side[- ]effects?)|painless\s+guarantee)",
-        RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex HmsFree = new(@"1\s?HMS[^.\n]{0,80}\bfree\b|\bfree\b[^.\n]{0,40}1\s?HMS", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex HmsPrice = new(@"1\s?HMS[^\n]{0,120}?₹\s?([\d,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex DdPaid = new(@"Doctor\s?Dekho[^.\n]{0,80}(₹\s?\d|\bper (month|year|annum)\b|\bsubscription\b|\bpaid plan\b)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    /// <summary>The content check on the lines a change adds (see WebContentGuard).</summary>
+    public static List<string> ContentProblems(string path, string added, IEnumerable<ContentGuardrails.Consent> consents, DateOnly today) =>
+        WebContentGuard.Problems(path, added, consents, today);
 
-    /// <summary>
-    /// The content check on the lines a change adds (lines already on dev are not judged again): NMC promise and cure
-    /// words, the prices (Doctor Dekho free for life, 1HMS up to ₹12,000 a year and never "free"), and partners named
-    /// without consent. Any problem stops the pull request.
-    /// </summary>
-    public static List<string> ContentProblems(string path, string added, IEnumerable<ContentGuardrails.Consent> consents, DateOnly today)
-    {
-        var problems = new List<string>();
-        if (added.Length == 0) return problems;
-        if (Nmc.Match(added) is { Success: true } m) problems.Add($"{path}: take out \"{m.Value.Trim()}\" (NMC: no promises, cure words or claims of being the best).");
-        if (HmsFree.Match(added) is { Success: true } f) problems.Add($"{path}: \"{Short(f.Value)}\": 1HMS is not free (up to ₹12,000 a year). Doctor Dekho is the free one.");
-        foreach (Match p in HmsPrice.Matches(added))
-            if (int.TryParse(p.Groups[1].Value.Replace(",", ""), out var rupees) && rupees > 12000)
-                problems.Add($"{path}: \"{Short(p.Value)}\": 1HMS costs up to ₹12,000 a year.");
-        if (DdPaid.Match(added) is { Success: true } d) problems.Add($"{path}: \"{Short(d.Value)}\": Doctor Dekho is free for life for doctors.");
-        problems.AddRange(ContentGuardrails.ConsentProblems(added, consents, today).Select(c => path + ": " + c));
-        return problems;
-    }
-
-    private static string Short(string s) => s.Length > 80 ? s[..80] + "…" : s;
-
-    /// <summary>The lines of the new text that are not in the old one.</summary>
-    public static string AddedLines(string? oldText, string newText)
-    {
-        var old = new HashSet<string>((oldText ?? "").Split('\n').Select(l => l.Trim()));
-        return string.Join("\n", newText.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0 && !old.Contains(l)));
-    }
+    public static string AddedLines(string? oldText, string newText) => WebContentGuard.AddedLines(oldText, newText);
 
     public static string BranchFor(string title, DateTime now)
     {
