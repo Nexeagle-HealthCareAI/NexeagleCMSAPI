@@ -277,6 +277,12 @@ builder.Services.AddScoped<IDriveService, CMSAPI.Data.Marketing.DriveService>();
 builder.Services.AddScoped<IContentOpsService, CMSAPI.Data.Marketing.ContentOpsService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.ContentOpsTools>();
 builder.Services.AddHostedService<CMSAPI.Services.ContentComposeSyncWorker>();
+// Manage Website → Deploys (script 63): the NexEagle CMS GitHub App, the check after each deploy, and the 2-minute sync.
+builder.Services.AddHttpClient<CMSAPI.Application.Models.IGitHubApp, CMSAPI.Data.GitHub.GitHubAppClient>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddHttpClient<CMSAPI.Application.Models.ISiteChecker, CMSAPI.Data.GitHub.HttpSiteChecker>();
+builder.Services.AddScoped<IDeployService, CMSAPI.Data.Website.DeployService>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.DeployTools>();
+builder.Services.AddHostedService<CMSAPI.Services.SiteDeployWorker>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.DriveTools>();
 // Marketing → Videos (script 62): uploads, plans and approvals here; writing out and rendering in the video worker container.
 builder.Services.AddScoped<IVideoService, CMSAPI.Data.Marketing.VideoService>();
