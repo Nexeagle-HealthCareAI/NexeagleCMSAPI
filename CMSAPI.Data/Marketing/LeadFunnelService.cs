@@ -231,6 +231,12 @@ public class LeadFunnelService : ILeadFunnelService
             lead.Products = request.Products.Count == 0 ? null
                 : string.Join(", ", LeadRules.ProductNames.Where(n => request.Products.Contains(n, StringComparer.OrdinalIgnoreCase)));
         }
+        if (request.ClearOwner) lead.AssignedToUserId = null;
+        else if (request.OwnerId is { } owner)
+        {
+            if (!await _db.CmsUsers.AnyAsync(u => u.UserId == owner, ct)) return Fail<LeadDetailDto>(404, "There is no such person in the CMS.");
+            lead.AssignedToUserId = owner;
+        }
         if (request.NextStep != null) lead.NextStep = T(request.NextStep, 300);
         if (request.NextStepAt != null || request.NextStep == "") lead.NextStepAt = request.NextStepAt;
         var message = "Saved.";
@@ -280,6 +286,77 @@ public class LeadFunnelService : ILeadFunnelService
         var moved = AutoMove(lead, LeadStages.Onboarding, "linked", $"Linked by {actor.ByName}.", now);
         await _db.SaveChangesAsync(ct);
         return WorkResult<LeadDetailDto>.Success(await DetailAsync(lead, ct), moved ? "Linked, and the lead moved to Onboarding." : "Linked.");
+    }
+
+    public async Task<WorkResult<LeadDetailDto>> LogAsync(LeadActor actor, Guid leadId, LeadLogRequest request, CancellationToken ct = default)
+    {
+        if (!actor.CanEdit) return Fail<LeadDetailDto>(403, NeedEdit);
+        var kind = request.Kind?.Trim().ToLowerInvariant();
+        if (kind is not ("call" or "visit" or "note")) return Fail<LeadDetailDto>(400, "Log a call, a visit or a note.");
+        var text = T(request.Text, 2000);
+        if (text == null) return Fail<LeadDetailDto>(400, "Write what happened.");
+        var lead = await LeadAsync(leadId, ct);
+        if (lead == null) return Fail<LeadDetailDto>(404, "There is no such lead.");
+        var now = _now();
+        var f = new CmsSalesLeadFollowUp
+        {
+            FollowUpId = Guid.NewGuid(), LeadId = lead.LeadId, AuthorUserId = actor.UserId, AuthorName = T(actor.ByName, 150),
+            ActivityType = kind switch { "call" => "Call", "visit" => "Meeting", _ => "Note" }, Notes = text, Direction = "OUTBOUND", Status = "DELIVERED", CreatedAt = now,
+        };
+        _db.CmsSalesLeadFollowUps.Add(f);
+        var message = "Logged.";
+        if (kind != "note")
+        {
+            _db.LeadTouches.Add(new LeadTouch
+            {
+                TouchId = Guid.NewGuid(), LeadId = lead.LeadId, Channel = kind == "call" ? "field.call" : "field.visit", Kind = kind,
+                Detail = LeadRules.Short($"{actor.ByName}: {text}", 300), RefType = "followup", RefId = f.FollowUpId, At = now,
+            });
+            lead.LastContactAt = now;
+            lead.GoneQuietAt = null;
+            if (AutoMove(lead, LeadStages.Talking, "call", LeadRules.Short(text), now)) message = "Logged, and the lead moved to Talking.";
+        }
+        lead.UpdatedAt = now;
+        await _db.SaveChangesAsync(ct);
+        return WorkResult<LeadDetailDto>.Success(await DetailAsync(lead, ct), message);
+    }
+
+    public async Task<WorkResult<LeadDetailDto>> DemoOutcomeAsync(LeadActor actor, Guid leadId, LeadDemoOutcomeRequest request, CancellationToken ct = default)
+    {
+        if (!actor.CanEdit) return Fail<LeadDetailDto>(403, NeedEdit);
+        var lead = await LeadAsync(leadId, ct);
+        if (lead == null) return Fail<LeadDetailDto>(404, "There is no such lead.");
+        var now = _now();
+        var outcome = request.Outcome?.Trim().ToLowerInvariant();
+        string message;
+        switch (outcome)
+        {
+            case "done":
+            {
+                var from = LeadStages.Normalize(lead.Stage);
+                if (!LeadStages.IsForward(from, LeadStages.DemoDone)) return Fail<LeadDetailDto>(409, $"The lead is in {from}, so the demo can't be marked done.");
+                Apply(lead, LeadStages.DemoDone, now);
+                Event(lead.LeadId, from, LeadStages.DemoDone, actor.ByName, null, "The demo was done.", now);
+                message = "The lead moved to Demo done.";
+                break;
+            }
+            case "moved":
+                if (request.DemoAt is not { } at || at <= now) return Fail<LeadDetailDto>(400, "Give the new demo time, later than now.");
+                lead.DemoAt = at;
+                message = $"The demo moved to {at.AddHours(5.5):d MMM, HH:mm} IST.";
+                break;
+            case "no-show":
+                lead.DemoAt = null;
+                lead.NextStep = "Book the demo again (no-show)";
+                lead.NextStepAt = now.AddDays(1);
+                message = "Marked no-show: the demo time is cleared and the next step is to book it again.";
+                break;
+            default:
+                return Fail<LeadDetailDto>(400, "The demo was done, moved or a no-show.");
+        }
+        lead.UpdatedAt = now;
+        await _db.SaveChangesAsync(ct);
+        return WorkResult<LeadDetailDto>.Success(await DetailAsync(lead, ct), message);
     }
 
     // ───────────────────────────── Who is this ─────────────────────────────
@@ -376,7 +453,59 @@ public class LeadFunnelService : ILeadFunnelService
         }
         r.GoneQuiet = await QuietAsync(now, ct);
         await _db.SaveChangesAsync(ct);
+        r.Asked = await AskedAsync(now, ct);
         return r;
+    }
+
+    /// <summary>
+    /// Sorts leads' WhatsApp, Facebook and Instagram messages into what they ask and object to (LeadAskedRules), once each.
+    /// Reads the messages again from a day before the newest one sorted, so late arrivals are not missed.
+    /// </summary>
+    private async Task<int> AskedAsync(DateTime now, CancellationToken ct)
+    {
+        var last = await _db.LeadAsked.AsNoTracking().MaxAsync(a => (DateTime?)a.At, ct);
+        var since = last?.AddDays(-1) ?? now.AddDays(-180);
+        var touches = await _db.LeadTouches.AsNoTracking()
+            .Where(t => t.Kind == "in" && (t.RefType == "wa" || t.RefType == "social") && t.At >= since)
+            .OrderBy(t => t.At).Take(5000)
+            .Select(t => new { t.LeadId, t.Channel, t.RefType, t.RefId, t.At }).ToListAsync(ct);
+        if (touches.Count == 0) return 0;
+        var refIds = touches.Select(t => t.RefId).ToList();
+        var done = new HashSet<Guid>();
+        var texts = new Dictionary<Guid, string?>();
+        foreach (var chunk in refIds.Chunk(1000))
+        {
+            var c = chunk.ToList();
+            done.UnionWith(await _db.LeadAsked.AsNoTracking().Where(a => c.Contains(a.RefId)).Select(a => a.RefId).Distinct().ToListAsync(ct));
+            foreach (var m in await _db.WaMessages.AsNoTracking().Where(m => c.Contains(m.MessageId)).Select(m => new { m.MessageId, m.Body }).ToListAsync(ct)) texts[m.MessageId] = m.Body;
+            foreach (var m in await _db.SocialMessages.AsNoTracking().Where(m => c.Contains(m.MessageId)).Select(m => new { m.MessageId, m.Text }).ToListAsync(ct)) texts[m.MessageId] = m.Text;
+        }
+        var leadIds = touches.Select(t => t.LeadId).Distinct().ToList();
+        var names = new Dictionary<Guid, (string Hospital, string? Contact)>();
+        foreach (var chunk in leadIds.Chunk(1000))
+        {
+            var c = chunk.ToList();
+            foreach (var l in await _db.CmsSalesLeads.AsNoTracking().Where(l => c.Contains(l.LeadId)).Select(l => new { l.LeadId, l.HospitalName, l.ContactName }).ToListAsync(ct))
+                names[l.LeadId] = (l.HospitalName, l.ContactName);
+        }
+        var n = 0;
+        foreach (var t in touches)
+        {
+            if (done.Contains(t.RefId) || !texts.TryGetValue(t.RefId, out var text) || text == null) continue;
+            var topics = LeadAskedRules.Classify(text);
+            if (topics.Count == 0) continue;
+            var who = names.GetValueOrDefault(t.LeadId);
+            var q = LeadAskedRules.Clean(text, who.Hospital, who.Contact);
+            if (q.Length < 4) continue;
+            foreach (var topic in topics)
+            {
+                _db.LeadAsked.Add(new LeadAsked { AskedId = Guid.NewGuid(), LeadId = t.LeadId, Channel = t.Channel, Topic = topic, Question = q, RefType = t.RefType, RefId = t.RefId, At = t.At });
+                n++;
+            }
+            done.Add(t.RefId);
+        }
+        if (n > 0) await _db.SaveChangesAsync(ct);
+        return n;
     }
 
     /// <summary>A guess at who is writing on new chats, from their first messages.</summary>

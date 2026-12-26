@@ -20,8 +20,17 @@ namespace CMSAPI.Controllers;
 public class LeadFunnelController : ControllerBase
 {
     private readonly ILeadFunnelService _funnel;
+    private readonly ILeadReports _reports;
+    private readonly IMetaOutcomes _metaResults;
 
-    public LeadFunnelController(ILeadFunnelService funnel) => _funnel = funnel;
+    public LeadFunnelController(ILeadFunnelService funnel, ILeadReports reports, IMetaOutcomes metaResults)
+    {
+        _funnel = funnel;
+        _reports = reports;
+        _metaResults = metaResults;
+    }
+
+    private Guid? Me => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
     private LeadActor Actor => new()
     {
@@ -47,6 +56,47 @@ public class LeadFunnelController : ControllerBase
         },
         canEdit = Actor.CanEdit,
     });
+
+    /// <summary>The funnel for leads that first came in between from and to (India dates), with filters.</summary>
+    [HttpGet("funnel")]
+    public async Task<IActionResult> Funnel([FromQuery] LeadQuery q, CancellationToken ct) =>
+        Ok(new { success = true, data = await _reports.FunnelAsync(q, Me, ct) });
+
+    /// <summary>What each channel brought, and what the paid ones cost.</summary>
+    [HttpGet("channels")]
+    public async Task<IActionResult> Channels([FromQuery] LeadQuery q, CancellationToken ct) =>
+        Ok(new { success = true, data = await _reports.ChannelsAsync(q, Me, ct) });
+
+    /// <summary>Open leads by stage, and the Today items.</summary>
+    [HttpGet("board")]
+    public async Task<IActionResult> Board([FromQuery] LeadBoardQuery q, CancellationToken ct) =>
+        Ok(new { success = true, data = await _reports.BoardAsync(q, Me, ct), canEdit = Actor.CanEdit });
+
+    /// <summary>What hospitals and doctors asked and objected to, by topic (default: the last 7 days).</summary>
+    [HttpGet("asked")]
+    public async Task<IActionResult> Asked([FromQuery] LeadAskedQuery q, CancellationToken ct) =>
+        Ok(new { success = true, data = await _reports.AskedAsync(q, ct), topics = LeadAskedRules.Topics.Select(t => new { key = t.Key, label = t.Label }) });
+
+    /// <summary>Lead results back to Meta: the switches, the datasets, what was sent in the last 30 days, errors.</summary>
+    [HttpGet("meta-results")]
+    public async Task<IActionResult> MetaResults(CancellationToken ct) =>
+        Ok(new { success = true, data = await _metaResults.StatusAsync(ct), canEdit = Actor.CanEdit });
+
+    [HttpPut("meta-results")]
+    public async Task<IActionResult> SaveMetaResults([FromBody] MetaResultsSave b, CancellationToken ct) => Reply(await _metaResults.SaveAsync(Actor, b, ct));
+
+    /// <summary>Finds (or makes) the WhatsApp Business Account's dataset on Meta.</summary>
+    [HttpPost("meta-results/whatsapp-dataset")]
+    public async Task<IActionResult> WhatsAppDataset(CancellationToken ct) => Reply(await _metaResults.WhatsAppDatasetAsync(Actor, ct));
+
+    [HttpGet("today")]
+    public async Task<IActionResult> Today(CancellationToken ct) => Ok(new { success = true, data = await _reports.TodayAsync(Me, ct) });
+
+    [HttpPost("{id:guid}/log")]
+    public async Task<IActionResult> Log(Guid id, [FromBody] LeadLogRequest b, CancellationToken ct) => Reply(await _funnel.LogAsync(Actor, id, b, ct));
+
+    [HttpPost("{id:guid}/demo")]
+    public async Task<IActionResult> Demo(Guid id, [FromBody] LeadDemoOutcomeRequest b, CancellationToken ct) => Reply(await _funnel.DemoOutcomeAsync(Actor, id, b, ct));
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id, CancellationToken ct)

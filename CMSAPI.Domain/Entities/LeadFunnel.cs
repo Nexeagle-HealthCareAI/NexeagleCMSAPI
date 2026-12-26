@@ -33,3 +33,52 @@ public class LeadTouch
     public Guid RefId { get; set; }
     public DateTime At { get; set; }
 }
+
+/// <summary>A question or objection in a lead's message, sorted into a topic (69_CMSDatabase_Lead_Asked.sql).</summary>
+public class LeadAsked
+{
+    public Guid AskedId { get; set; }
+    public Guid LeadId { get; set; }
+    public string Channel { get; set; } = string.Empty;
+    /// <summary>LeadAskedRules.Topics key.</summary>
+    public string Topic { get; set; } = string.Empty;
+    /// <summary>The message with names, phone numbers, emails and links taken out.</summary>
+    public string Question { get; set; } = string.Empty;
+    /// <summary>wa or social.</summary>
+    public string RefType { get; set; } = string.Empty;
+    public Guid RefId { get; set; }
+    public DateTime At { get; set; }
+}
+
+/// <summary>Whether lead results go back to Meta, and where (70_CMSDatabase_Meta_Results.sql). One row.</summary>
+public class MetaResultSettings
+{
+    public int SettingsId { get; set; } = 1;
+    public bool WhatsAppOn { get; set; }
+    public bool FormsOn { get; set; }
+    public string? WaDatasetId { get; set; }
+    public string? CrmDatasetId { get; set; }
+    public DateTime? LastSentAt { get; set; }
+    public string? LastError { get; set; }
+    public DateTime? LastErrorAt { get; set; }
+    public Guid? UpdatedByUserId { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>One lead result sent to Meta (or skipped, or failed), once per lead, path and stage.</summary>
+public class MetaConversionUpload
+{
+    public Guid UploadId { get; set; }
+    public Guid LeadId { get; set; }
+    /// <summary>whatsapp or form.</summary>
+    public string Path { get; set; } = string.Empty;
+    public string Stage { get; set; } = string.Empty;
+    public string EventName { get; set; } = string.Empty;
+    public DateTime EventTime { get; set; }
+    /// <summary>sent, failed or skipped.</summary>
+    public string Status { get; set; } = "sent";
+    public int Attempts { get; set; } = 1;
+    public string? Error { get; set; }
+    public string? TraceId { get; set; }
+    public DateTime SentAt { get; set; }
+}

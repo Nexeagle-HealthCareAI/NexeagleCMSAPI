@@ -292,6 +292,9 @@ builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Appli
 builder.Services.AddHostedService<CMSAPI.Services.SiteChangeWorker>();
 // Marketing → Leads: the lead funnel for hospitals and doctors (script 68).
 builder.Services.AddScoped<ILeadFunnelService, CMSAPI.Data.Marketing.LeadFunnelService>();
+builder.Services.AddScoped<ILeadReports, CMSAPI.Data.Marketing.LeadReportsService>();
+builder.Services.AddHttpClient<IMetaConversions, CMSAPI.Data.Marketing.GraphMetaConversions>(c => c.Timeout = TimeSpan.FromSeconds(30));
+builder.Services.AddScoped<IMetaOutcomes, CMSAPI.Data.Marketing.MetaOutcomesService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.LeadTools>();
 builder.Services.AddHostedService<CMSAPI.Services.LeadFunnelWorker>();
 // Manage Website → Facts: the same facts on every page and listing (script 67).
