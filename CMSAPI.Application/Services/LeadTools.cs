@@ -35,15 +35,16 @@ public class LeadTools : ICmsToolSet
         if (Has(u, "marketing.manage"))
         {
             tools.Add(Tool("lead_stage", "Move a lead", "Moves a lead to another stage. Lost needs a reason: " + string.Join(", ", LeadStages.LostReasons) + ". " +
-                "Moving back, or out of Lost, needs a note saying why. Onboarding, Live and Paying usually move by themselves once the hospital or doctor is linked, " +
-                "starts using 1HMS or is listed, and pays.", false,
+                "Moving back, or out of Lost, needs a note saying why. Onboarding, Live and Paying usually move by themselves once the hospital, doctor or 1Rad centre is linked, " +
+                "starts using 1HMS or 1Rad or is listed, and pays.", false,
                 id, ("stage", E("The stage to move to.", LeadStages.All), true), ("reason", S("For Lost: one of the lost reasons."), false), ("note", S("Why, in a line."), false)));
             tools.Add(Tool("lead_next", "Set a lead's next step", "The next step and when, the demo time (setting one moves the lead to Demo booked), what kind of place it is and what it wants.", false,
                 id, ("next_step", S("What happens next, in a line."), false), ("next_step_at", S("When, as yyyy-MM-dd or yyyy-MM-ddTHH:mm (India time)."), false),
                 ("demo_at", S("The demo time, yyyy-MM-ddTHH:mm (India time)."), false),
                 ("kind", E("What it is.", LeadRules.Kinds), false), ("products", S("Comma separated: 1HMS, 1Rad, Doctor Dekho."), false)));
-            tools.Add(Tool("lead_link", "Link a lead to its hospital or doctor", "Links the lead to the hospital (1HMS) or doctor it became; it moves to Onboarding.", false,
-                id, ("hospital_id", S("The hospital's id in 1HMS."), false), ("doctor_id", S("The doctor's id."), false)));
+            tools.Add(Tool("lead_link", "Link a lead to its hospital, doctor or diagnostic centre", "Links the lead to the hospital (1HMS), doctor or diagnostic centre (1Rad) it became; it moves to Onboarding, " +
+                "then to Live and Paying by itself as the product shows it.", false,
+                id, ("hospital_id", S("The hospital's id in 1HMS."), false), ("doctor_id", S("The doctor's id."), false), ("rad_centre_id", S("The diagnostic centre's id on 1Rad."), false)));
             tools.Add(Tool("lead_who", "Say who is writing on a chat", "Marks a WhatsApp, Facebook or Instagram chat as a patient, a hospital or doctor, or other. " +
                 "A hospital or doctor chat becomes a lead in Enquiry (or joins the lead with the same phone). Only mark a chat whose messages make it clear.", false,
                 ("channel", E("Where the chat is.", "whatsapp", "social"), true), ("contact_id", S("The chat's contact id."), true),
@@ -91,7 +92,7 @@ public class LeadTools : ICmsToolSet
                 case "lead_link":
                 {
                     Guid? G(string n) => Str(args, n) is { } s ? (Guid.TryParse(s, out var g) ? g : throw new InputException($"{n} is not an id.")) : null;
-                    var r = await _funnel.LinkAsync(actor, NeedId(args, "lead_id"), new LeadLinkRequest { HospitalId = G("hospital_id"), DoctorId = G("doctor_id") });
+                    var r = await _funnel.LinkAsync(actor, NeedId(args, "lead_id"), new LeadLinkRequest { HospitalId = G("hospital_id"), DoctorId = G("doctor_id"), RadCentreId = G("rad_centre_id") });
                     return r.Ok ? BoardToolResult.Ok(r.Message!) : BoardToolResult.Fail(r.Message!);
                 }
                 case "lead_who":
@@ -117,6 +118,7 @@ public class LeadTools : ICmsToolSet
         if (d.LastTouch != null) sb.AppendLine($"Last touch: {d.LastTouch.Label}{(d.LastTouch.Detail != null ? $" · {d.LastTouch.Detail}" : "")} · {Ist(d.LastTouch.At)}");
         if (d.HospitalId != null) sb.AppendLine($"Became hospital: {d.HospitalName ?? "?"} [{d.HospitalId}]");
         if (d.DoctorId != null) sb.AppendLine($"Became doctor: {d.DoctorName ?? "?"} [{d.DoctorId}]");
+        if (d.RadCentreId != null) sb.AppendLine($"Became 1Rad diagnostic centre: {d.RadCentreName ?? "?"} [{d.RadCentreId}]");
         if (d.DemoAt != null) sb.AppendLine($"Demo: {Ist(d.DemoAt.Value)}");
         if (d.NextStep != null) sb.AppendLine($"Next step: {d.NextStep}{(d.NextStepAt != null ? $" by {Ist(d.NextStepAt.Value)}" : "")}");
         sb.AppendLine();

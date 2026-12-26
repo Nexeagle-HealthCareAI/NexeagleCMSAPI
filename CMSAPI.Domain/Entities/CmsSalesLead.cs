@@ -82,6 +82,8 @@ public class CmsSalesLead
     /// <summary>The hospital (product database) or doctor this lead became.</summary>
     public Guid? HospitalId { get; set; }
     public Guid? DoctorId { get; set; }
+    /// <summary>The diagnostic centre on 1Rad this lead became (its HospitalId in 1RadAPI).</summary>
+    public Guid? RadCentreId { get; set; }
     public DateTime? DemoAt { get; set; }
     public DateTime? StageAt { get; set; }
     public string? NextStep { get; set; }

@@ -58,6 +58,8 @@ public sealed class LeadDetailDto
     public string? HospitalName { get; set; }
     public Guid? DoctorId { get; set; }
     public string? DoctorName { get; set; }
+    public Guid? RadCentreId { get; set; }
+    public string? RadCentreName { get; set; }
     public DateTime? DemoAt { get; set; }
     public string? NextStep { get; set; }
     public DateTime? NextStepAt { get; set; }
@@ -89,6 +91,8 @@ public sealed class LeadLinkRequest
 {
     public Guid? HospitalId { get; set; }
     public Guid? DoctorId { get; set; }
+    /// <summary>A diagnostic centre on 1Rad.</summary>
+    public Guid? RadCentreId { get; set; }
 }
 
 public sealed class LeadWhoRequest

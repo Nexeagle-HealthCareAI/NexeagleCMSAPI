@@ -1,8 +1,10 @@
 #nullable enable
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using CMSAPI.Application.Interfaces;
 using CMSAPI.Application.Models;
 using CMSAPI.Application.Services;
 using CMSAPI.Data;
@@ -238,6 +240,51 @@ public class LeadFunnelTests
         Assert.Equal(LeadStages.Paying, leads[paying.LeadId].Stage);                // Al-Shifa's payment was approved
         Assert.Contains(await db.LeadStageEvents.ToListAsync(), e => e.Rule == "first-patient");
         Assert.Contains(await db.LeadStageEvents.ToListAsync(), e => e.Rule == "paid");
+    }
+
+    private sealed class FakeRad : IRadHospitalsService, IRadSubscriptionsService
+    {
+        public List<RadHospitalItem> Centres { get; } = new();
+        public List<RadPaymentRequestItem>? Payments { get; set; } = new();
+        public Task<List<RadHospitalItem>> GetAllAsync() => Task.FromResult(Centres.ToList());
+        public Task<List<RadPaymentRequestItem>?> GetPaymentRequestsAsync() => Task.FromResult(Payments);
+        public Task<RadReviewResult> ApproveAsync(Guid requestId, string? reviewNote) => throw new NotSupportedException();
+        public Task<RadReviewResult> RejectAsync(Guid requestId, string reason) => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task One_Rad_centres_are_linked_by_a_staff_mobile_and_move_to_Live_and_Paying()
+    {
+        var db = new CmsDbContext(new DbContextOptionsBuilder<CmsDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var rad = new FakeRad();
+        var svc = new LeadFunnelService(db, null, null, () => _now, rad, rad);
+        var trial = Lead(db, LeadStages.DemoDone, "+91 98000 00021");
+        var paid = Lead(db, LeadStages.Talking, null);
+        var plan = Lead(db, LeadStages.Talking, null);
+        Guid c1 = Guid.NewGuid(), c2 = Guid.NewGuid(), c3 = Guid.NewGuid();
+        rad.Centres.Add(new RadHospitalItem { HospitalId = c1, HospitalName = "Purnia Scan Centre", Status = "Active", SubscriptionStatus = "Trial", Staff = { new RadStaffItem { FullName = "Owner", Mobile = "9800000021" } } });
+        rad.Centres.Add(new RadHospitalItem { HospitalId = c2, HospitalName = "Kishanganj Diagnostics", Status = "Active", SubscriptionStatus = "Trial" });
+        rad.Centres.Add(new RadHospitalItem { HospitalId = c3, HospitalName = "Katihar Imaging", Status = "Active", SubscriptionStatus = "Active" });
+        rad.Payments!.Add(new RadPaymentRequestItem { RequestId = Guid.NewGuid(), HospitalId = c2, Status = "Approved", Amount = 25000 });
+
+        Assert.False((await svc.LinkAsync(Sana, paid.LeadId, new LeadLinkRequest { RadCentreId = Guid.NewGuid() })).Ok);
+        var link = await svc.LinkAsync(Sana, paid.LeadId, new LeadLinkRequest { RadCentreId = c2 });
+        Assert.True(link.Ok, link.Message);
+        Assert.Equal(LeadStages.Onboarding, link.Data!.Stage);
+        Assert.Equal("Kishanganj Diagnostics", link.Data.RadCentreName);
+        Assert.True((await svc.LinkAsync(Sana, plan.LeadId, new LeadLinkRequest { RadCentreId = c3 })).Ok);
+
+        await svc.WorkAsync();
+        var leads = await db.CmsSalesLeads.ToDictionaryAsync(l => l.LeadId);
+        Assert.Equal(c1, leads[trial.LeadId].RadCentreId);                          // matched by the owner's mobile
+        Assert.Equal("diagnostic", leads[trial.LeadId].Kind);
+        Assert.Equal(LeadStages.Live, leads[trial.LeadId].Stage);                   // on trial on 1Rad
+        Assert.Equal(LeadStages.Paying, leads[paid.LeadId].Stage);                  // its payment was approved
+        Assert.Equal(LeadStages.Paying, leads[plan.LeadId].Stage);                  // on a paid plan
+        Assert.Contains(await db.LeadStageEvents.ToListAsync(), e => e.Rule == "rad-live");
+
+        rad.Centres.Clear();                                                         // 1Rad not reachable: nothing changes
+        Assert.Equal(503, (await svc.LinkAsync(Sana, trial.LeadId, new LeadLinkRequest { RadCentreId = c1 })).Status);
     }
 
     [Fact]

@@ -20,15 +20,20 @@ public class LeadFunnelService : ILeadFunnelService
 {
     private readonly CmsDbContext _db;
     private readonly AppDbContext? _product;
+    private readonly IRadHospitalsService? _rad;
+    private readonly IRadSubscriptionsService? _radPay;
     private readonly ILogger<LeadFunnelService>? _logger;
     private readonly Func<DateTime> _now;
 
     private const string Robot = "CMS (automatic)";
 
-    public LeadFunnelService(CmsDbContext db, AppDbContext? product = null, ILogger<LeadFunnelService>? logger = null, Func<DateTime>? now = null)
+    public LeadFunnelService(CmsDbContext db, AppDbContext? product = null, ILogger<LeadFunnelService>? logger = null, Func<DateTime>? now = null,
+        IRadHospitalsService? rad = null, IRadSubscriptionsService? radPay = null)
     {
         _db = db;
         _product = product;
+        _rad = rad;
+        _radPay = radPay;
         _logger = logger;
         _now = now ?? (() => DateTime.UtcNow);
     }
@@ -63,7 +68,7 @@ public class LeadFunnelService : ILeadFunnelService
             FirstTouch = l.FirstTouchChannel == null ? null : new LeadTouchInfo { Channel = l.FirstTouchChannel, Label = LeadRules.Label(l.FirstTouchChannel), Detail = l.FirstTouchDetail, At = l.FirstTouchAt ?? l.CreatedAt },
             LastTouch = l.LastTouchChannel == null ? null : new LeadTouchInfo { Channel = l.LastTouchChannel, Label = LeadRules.Label(l.LastTouchChannel), Detail = l.LastTouchDetail, At = l.LastTouchAt ?? l.CreatedAt },
             LastContactAt = l.LastContactAt, GoneQuiet = l.GoneQuietAt != null,
-            HospitalId = l.HospitalId, DoctorId = l.DoctorId, DemoAt = l.DemoAt, NextStep = l.NextStep, NextStepAt = l.NextStepAt,
+            HospitalId = l.HospitalId, DoctorId = l.DoctorId, RadCentreId = l.RadCentreId, DemoAt = l.DemoAt, NextStep = l.NextStep, NextStepAt = l.NextStepAt,
         };
         if (_product != null && (l.HospitalId != null || l.DoctorId != null))
         {
@@ -77,6 +82,11 @@ public class LeadFunnelService : ILeadFunnelService
                                           select p.FullName).FirstOrDefaultAsync(ct);
             }
             catch (Exception ex) { _logger?.LogWarning(ex, "Leads: could not read the product database for {Lead}.", l.LeadId); }
+        }
+        if (l.RadCentreId is { } rc && _rad != null)
+        {
+            try { d.RadCentreName = (await _rad.GetAllAsync()).FirstOrDefault(c => c.HospitalId == rc)?.HospitalName; }
+            catch (Exception ex) { _logger?.LogWarning(ex, "Leads: could not read 1Rad for {Lead}.", l.LeadId); }
         }
 
         var touches = await _db.LeadTouches.AsNoTracking().Where(x => x.LeadId == l.LeadId).OrderByDescending(x => x.At).Take(200).ToListAsync(ct);
@@ -130,6 +140,8 @@ public class LeadFunnelService : ILeadFunnelService
         "first-patient" => "the hospital registered its first patient",
         "listed" => "the doctor's Doctor Dekho profile is listed and verified",
         "paid" => "a subscription payment was approved",
+        "rad-live" => "the diagnostic centre is running on 1Rad (on trial or on a plan)",
+        "rad-paid" => "the diagnostic centre is paying on 1Rad",
         "who-is" => "the chat was marked hospital or doctor",
         "not-a-fit" => "the chat was marked patient or other",
         "renamed" => "the new stage names",
@@ -238,7 +250,8 @@ public class LeadFunnelService : ILeadFunnelService
     public async Task<WorkResult<LeadDetailDto>> LinkAsync(LeadActor actor, Guid leadId, LeadLinkRequest request, CancellationToken ct = default)
     {
         if (!actor.CanEdit) return Fail<LeadDetailDto>(403, NeedEdit);
-        if (request.HospitalId == null && request.DoctorId == null) return Fail<LeadDetailDto>(400, "Give the hospital or the doctor to link.");
+        if (request.HospitalId == null && request.DoctorId == null && request.RadCentreId == null)
+            return Fail<LeadDetailDto>(400, "Give the hospital, the doctor or the 1Rad diagnostic centre to link.");
         var lead = await LeadAsync(leadId, ct);
         if (lead == null) return Fail<LeadDetailDto>(404, "There is no such lead.");
         if (_product != null)
@@ -248,13 +261,21 @@ public class LeadFunnelService : ILeadFunnelService
             if (request.DoctorId is { } d && !await _product.Doctors.AsNoTracking().AnyAsync(x => x.DoctorID == d, ct))
                 return Fail<LeadDetailDto>(404, "There is no such doctor.");
         }
+        if (request.RadCentreId is { } rc)
+        {
+            var centres = _rad == null ? new List<RadHospitalItem>() : await _rad.GetAllAsync();
+            if (centres.Count == 0) return Fail<LeadDetailDto>(503, "1Rad can't be reached right now, so the centre can't be checked. Try again later.");
+            if (centres.All(c => c.HospitalId != rc)) return Fail<LeadDetailDto>(404, "There is no such diagnostic centre on 1Rad.");
+        }
         var other = await _db.CmsSalesLeads.AsNoTracking()
-            .Where(x => x.LeadId != leadId && !x.IsDeleted && ((request.HospitalId != null && x.HospitalId == request.HospitalId) || (request.DoctorId != null && x.DoctorId == request.DoctorId)))
+            .Where(x => x.LeadId != leadId && !x.IsDeleted && ((request.HospitalId != null && x.HospitalId == request.HospitalId) || (request.DoctorId != null && x.DoctorId == request.DoctorId)
+                        || (request.RadCentreId != null && x.RadCentreId == request.RadCentreId)))
             .Select(x => x.HospitalName).FirstOrDefaultAsync(ct);
         if (other != null) return Fail<LeadDetailDto>(409, $"That hospital or doctor is already linked to the lead \"{other}\".");
         var now = _now();
         if (request.HospitalId != null) lead.HospitalId = request.HospitalId;
         if (request.DoctorId != null) lead.DoctorId = request.DoctorId;
+        if (request.RadCentreId != null) { lead.RadCentreId = request.RadCentreId; lead.Kind ??= "diagnostic"; }
         lead.UpdatedAt = now;
         var moved = AutoMove(lead, LeadStages.Onboarding, "linked", $"Linked by {actor.ByName}.", now);
         await _db.SaveChangesAsync(ct);
@@ -347,6 +368,11 @@ public class LeadFunnelService : ILeadFunnelService
         {
             try { await ProductAsync(now, r, ct); }
             catch (Exception ex) when (ex is not OperationCanceledException) { _logger?.LogWarning(ex, "Leads: the product database could not be read; Onboarding, Live and Paying wait."); }
+        }
+        if (_rad != null)
+        {
+            try { await RadAsync(now, r, ct); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _logger?.LogWarning(ex, "Leads: 1Rad could not be read; its centres' Onboarding, Live and Paying wait."); }
         }
         r.GoneQuiet = await QuietAsync(now, ct);
         await _db.SaveChangesAsync(ct);
@@ -634,7 +660,7 @@ public class LeadFunnelService : ILeadFunnelService
         if (open.Count == 0) return;
 
         // Link by phone: a hospital's contact numbers or a doctor's public number.
-        var unlinked = open.Where(l => l.HospitalId == null && l.DoctorId == null && LeadRules.PhoneKey(l.Mobile) != null).ToList();
+        var unlinked = open.Where(l => l.HospitalId == null && l.DoctorId == null && l.RadCentreId == null && LeadRules.PhoneKey(l.Mobile) != null).ToList();
         if (unlinked.Count > 0)
         {
             var linkedH = (await _db.CmsSalesLeads.AsNoTracking().Where(l => l.HospitalId != null).Select(l => l.HospitalId!.Value).ToListAsync(ct)).ToHashSet();
@@ -676,6 +702,52 @@ public class LeadFunnelService : ILeadFunnelService
                 .Select(d => d.DoctorID).ToListAsync(ct)).ToHashSet();
             foreach (var l in open.Where(l => l.DoctorId != null && listed.Contains(l.DoctorId.Value)))
                 if (AutoMove(l, LeadStages.Live, "listed", null, now)) r.Moved++;
+        }
+        await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// 1Rad diagnostic centres (read through 1RadAPI, a separate product): a lead is linked by a staff member's mobile,
+    /// Live once the centre is running on trial or on a plan, and Paying once it is on a paid plan or a payment request
+    /// is approved. 1Rad's own words: subscription "active" is paying, "trial" is on trial.
+    /// </summary>
+    private async Task RadAsync(DateTime now, LeadWorkResult r, CancellationToken ct)
+    {
+        var open = await _db.CmsSalesLeads.Where(l => !l.IsDeleted && l.Stage != LeadStages.Lost && l.Stage != LeadStages.Paying).ToListAsync(ct);
+        if (open.Count == 0) return;
+        var centres = await _rad!.GetAllAsync();
+        if (centres.Count == 0) return;                       // not configured or not reachable: nothing to say
+
+        var unlinked = open.Where(l => l.HospitalId == null && l.DoctorId == null && l.RadCentreId == null && LeadRules.PhoneKey(l.Mobile) != null).ToList();
+        if (unlinked.Count > 0)
+        {
+            var taken = (await _db.CmsSalesLeads.AsNoTracking().Where(l => l.RadCentreId != null).Select(l => l.RadCentreId!.Value).ToListAsync(ct)).ToHashSet();
+            var byPhone = new Dictionary<string, Guid>();
+            foreach (var c in centres.Where(c => !taken.Contains(c.HospitalId)))
+                foreach (var s in c.Staff)
+                    if (LeadRules.PhoneKey(s.Mobile) is { } k) byPhone.TryAdd(k, c.HospitalId);
+            foreach (var l in unlinked)
+                if (byPhone.Remove(LeadRules.PhoneKey(l.Mobile)!, out var cid))
+                {
+                    l.RadCentreId = cid; l.Kind ??= "diagnostic"; r.Linked++;
+                    if (AutoMove(l, LeadStages.Onboarding, "phone-match", null, now)) r.Moved++;
+                }
+        }
+
+        var linked = open.Where(l => l.RadCentreId != null).ToList();
+        if (linked.Count == 0) { await _db.SaveChangesAsync(ct); return; }
+        foreach (var l in linked.Where(l => LeadStages.Index(l.Stage) < LeadStages.Index(LeadStages.Onboarding)))
+            if (AutoMove(l, LeadStages.Onboarding, "linked", null, now)) r.Moved++;
+        var paid = new HashSet<Guid>();
+        if (_radPay != null && await _radPay.GetPaymentRequestsAsync() is { } pays)
+            foreach (var p in pays.Where(p => string.Equals(p.Status, "Approved", StringComparison.OrdinalIgnoreCase))) paid.Add(p.HospitalId);
+        var byId = centres.ToDictionary(c => c.HospitalId);
+        foreach (var l in linked)
+        {
+            if (!byId.TryGetValue(l.RadCentreId!.Value, out var c)) continue;
+            var sub = (c.SubscriptionStatus ?? string.Empty).Trim().ToLowerInvariant();
+            if (paid.Contains(c.HospitalId) || sub == "active") { if (AutoMove(l, LeadStages.Paying, "rad-paid", c.HospitalName, now)) r.Moved++; }
+            else if (sub is "trial" or "expiring" && AutoMove(l, LeadStages.Live, "rad-live", c.HospitalName, now)) r.Moved++;
         }
         await _db.SaveChangesAsync(ct);
     }
