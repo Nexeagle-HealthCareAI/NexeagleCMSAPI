@@ -217,6 +217,15 @@ public class DeployService : IDeployService
 
     private static string Label(string env) => env == "dev" ? "Dev" : "Prod";
 
+    /// <summary>At most one automatic rollback per site and env in this many minutes.</summary>
+    internal const int AutoRollbackGapMinutes = 30;
+
+    /// <summary>The rollback the CMS started just before a GitHub run it has no row for, if any (within 5 minutes).</summary>
+    internal static SiteDeploy? RollbackTwin(IEnumerable<SiteDeploy> rows, string env, DateTime runAt) =>
+        rows.Where(r => r.Env == env && r.Kind is "rollback" or "auto-rollback" && r.RunId != null && r.ImageTag != null
+                        && r.StartedAt <= runAt.AddMinutes(1) && r.StartedAt > runAt.AddMinutes(-5))
+            .OrderByDescending(r => r.StartedAt).FirstOrDefault();
+
     /// <summary>
     /// Script 63 gave Doctor Dekho the check page /specialties, which the site does not have (404), so every Prod deploy
     /// failed its check and was rolled back. Put right here on the next sync, so it needs no script run by hand; a list
@@ -231,9 +240,19 @@ public class DeployService : IDeployService
 
     // ───────────────────────────── Sync, check, automatic rollback ─────────────────────────────
 
+    /// <summary>One sync at a time in this server: the worker and "Read GitHub now" must not both start a rollback.</summary>
+    private static readonly SemaphoreSlim SyncGate = new(1, 1);
+
     public async Task<int> SyncAsync(CancellationToken ct = default)
     {
         if (!_github.IsConfigured) return 0;
+        if (!await SyncGate.WaitAsync(0, ct)) return 0;
+        try { return await SyncAllAsync(ct); }
+        finally { SyncGate.Release(); }
+    }
+
+    private async Task<int> SyncAllAsync(CancellationToken ct)
+    {
         var changed = 0;
         foreach (var repo in await _db.SiteRepos.ToListAsync(ct))
         {
@@ -264,6 +283,19 @@ public class DeployService : IDeployService
                                           && (run.Event == "workflow_dispatch" ? r.Kind is "redeploy" or "rollback" or "auto-rollback"
                                                                                : r.Kind == "promote" && string.Equals(r.Sha, run.HeadSha, StringComparison.OrdinalIgnoreCase)))
                               .OrderBy(r => r.StartedAt).FirstOrDefault();
+                    // A second run of a rollback the CMS started (asked twice): it deploys that same earlier image,
+                    // not the branch's newest commit, so it is recorded as that rollback.
+                    var twin = row == null && run.Event == "workflow_dispatch" ? RollbackTwin(rows, env, run.CreatedAt) : null;
+                    if (twin != null)
+                    {
+                        row = NewRow(repo.Site, env, twin.Kind, new DeployActor { Name = twin.ByName ?? "CMS" }, twin.Sha, twin.ImageTag, twin.CommitTitle,
+                            "The same rollback, started again.");
+                        row.ByName = twin.ByName;
+                        row.StartedAt = run.CreatedAt;
+                        row.Status = "queued";
+                        _db.SiteDeploys.Add(row);
+                        rows.Add(row);
+                    }
                     if (row == null)
                     {
                         row = new SiteDeploy
@@ -337,6 +369,8 @@ public class DeployService : IDeployService
                     live.Note = Trim((live.Note + " Not rolled back again by itself: this was already a rollback. A person needs to look.").Trim());
                 else if (back?.ImageTag == null)
                     live.Note = Trim((live.Note + " No earlier good deploy to go back to.").Trim());
+                else if (rows.Any(r => r.Env == env && r.Kind == "auto-rollback" && r.StartedAt > now.AddMinutes(-AutoRollbackGapMinutes)))
+                    live.Note = Trim((live.Note + $" Not rolled back by itself: it already did so in the last {AutoRollbackGapMinutes} minutes. A person needs to look.").Trim());
                 else
                 {
                     await _db.SaveChangesAsync(ct);
