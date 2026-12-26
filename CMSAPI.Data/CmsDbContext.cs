@@ -73,6 +73,8 @@ public class CmsDbContext : DbContext
     public DbSet<SiteDeploy> SiteDeploys => Set<SiteDeploy>();
     public DbSet<SitePull> SitePulls => Set<SitePull>();
     public DbSet<SiteChange> SiteChanges => Set<SiteChange>();
+    public DbSet<SiteFact> SiteFacts => Set<SiteFact>();
+    public DbSet<SiteFactSource> SiteFactSources => Set<SiteFactSource>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<SeoPage> SeoPages => Set<SeoPage>();
@@ -1300,6 +1302,35 @@ public class CmsDbContext : DbContext
             e.Property(x => x.CheckNote).HasMaxLength(600);
             e.Property(x => x.Note).HasMaxLength(600);
             e.Property(x => x.ByName).HasMaxLength(200);
+        });
+        b.Entity<SiteFact>(e =>
+        {
+            e.ToTable("SiteFacts");
+            e.HasKey(x => x.FactId);
+            e.Property(x => x.FactId).ValueGeneratedNever();
+            e.HasIndex(x => new { x.Site, x.Key }).IsUnique();
+            e.Property(x => x.Site).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Key).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Label).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Value).HasMaxLength(400).IsRequired();
+            e.Property(x => x.Product).HasMaxLength(60);
+            e.Property(x => x.AlsoAccept).HasMaxLength(1000);
+            e.Property(x => x.UpdatedBy).HasMaxLength(200);
+        });
+        b.Entity<SiteFactSource>(e =>
+        {
+            e.ToTable("SiteFactSources");
+            e.HasKey(x => x.SourceId);
+            e.Property(x => x.SourceId).ValueGeneratedNever();
+            e.HasIndex(x => new { x.Site, x.Name }).IsUnique();
+            e.Property(x => x.Site).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(12).IsRequired();
+            e.Property(x => x.Name).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Url).HasMaxLength(500);
+            e.Property(x => x.Status).HasMaxLength(12).IsRequired();
+            e.Property(x => x.Note).HasMaxLength(600);
+            e.Property(x => x.UpdatedBy).HasMaxLength(200);
         });
         b.Entity<SiteChange>(e =>
         {

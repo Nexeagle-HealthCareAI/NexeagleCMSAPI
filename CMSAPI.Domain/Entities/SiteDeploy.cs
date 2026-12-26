@@ -104,3 +104,38 @@ public class SiteChange
     public DateTime? MeasuredAt { get; set; }
     public DateTime CreatedAt { get; set; }
 }
+
+/// <summary>A fact a site wants given the same way everywhere (67_CMSDatabase_Site_Facts.sql). Kind: text | phone | price.</summary>
+public class SiteFact
+{
+    public Guid FactId { get; set; }
+    public string Site { get; set; } = string.Empty;
+    public string Key { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string Kind { get; set; } = "text";
+    public string Value { get; set; } = string.Empty;
+    public string? Product { get; set; }
+    public string? AlsoAccept { get; set; }
+    public bool IsActive { get; set; } = true;
+    public int SortOrder { get; set; }
+    public string? UpdatedBy { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>A page or listing the facts are read from. Kind: page | directory. Status: live | not-listed | submitted | wrong.</summary>
+public class SiteFactSource
+{
+    public Guid SourceId { get; set; }
+    public string Site { get; set; } = string.Empty;
+    public string Kind { get; set; } = "page";
+    public string Name { get; set; } = string.Empty;
+    public string? Url { get; set; }
+    public string Status { get; set; } = "live";
+    public string? Note { get; set; }
+    public DateTime? CheckedAt { get; set; }
+    public int? CheckHttp { get; set; }
+    public int? ClashCount { get; set; }
+    public string? ResultJson { get; set; }
+    public string? UpdatedBy { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
