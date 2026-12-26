@@ -44,3 +44,29 @@ public class SiteDeploy
     public DateTime? FinishedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
+
+/// <summary>
+/// A pull request the CMS opened, merged or closed on a website repo (64_CMSDatabase_Site_Pulls.sql). State: open |
+/// merged | closed. OpenedBy is null for one opened outside the CMS that was merged or closed from it.
+/// </summary>
+public class SitePull
+{
+    public Guid PullId { get; set; }
+    public string Site { get; set; } = string.Empty;
+    public int Number { get; set; }
+    public string Branch { get; set; } = string.Empty;
+    public string BaseBranch { get; set; } = "dev";
+    public string Title { get; set; } = string.Empty;
+    public string? Files { get; set; }
+    public string? HeadSha { get; set; }
+    public string? HtmlUrl { get; set; }
+    public string State { get; set; } = "open";
+    public string? OpenedBy { get; set; }
+    public string? GuardNote { get; set; }
+    public string? MergedBy { get; set; }
+    public string? MergeSha { get; set; }
+    public string? ClosedBy { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? FinishedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}

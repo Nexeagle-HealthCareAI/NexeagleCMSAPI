@@ -71,6 +71,7 @@ public class CmsDbContext : DbContext
     public DbSet<VideoWorkerBeat> VideoWorkerBeats => Set<VideoWorkerBeat>();
     public DbSet<SiteRepo> SiteRepos => Set<SiteRepo>();
     public DbSet<SiteDeploy> SiteDeploys => Set<SiteDeploy>();
+    public DbSet<SitePull> SitePulls => Set<SitePull>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<SeoPage> SeoPages => Set<SeoPage>();
@@ -1294,6 +1295,25 @@ public class CmsDbContext : DbContext
             e.Property(x => x.CheckNote).HasMaxLength(600);
             e.Property(x => x.Note).HasMaxLength(600);
             e.Property(x => x.ByName).HasMaxLength(200);
+        });
+        b.Entity<SitePull>(e =>
+        {
+            e.ToTable("SitePulls");
+            e.HasKey(x => x.PullId);
+            e.Property(x => x.PullId).ValueGeneratedNever();
+            e.HasIndex(x => new { x.Site, x.Number }).IsUnique();
+            e.Property(x => x.Site).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Branch).HasMaxLength(120).IsRequired();
+            e.Property(x => x.BaseBranch).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            e.Property(x => x.HeadSha).HasMaxLength(40);
+            e.Property(x => x.HtmlUrl).HasMaxLength(300);
+            e.Property(x => x.State).HasMaxLength(10).IsRequired();
+            e.Property(x => x.OpenedBy).HasMaxLength(200);
+            e.Property(x => x.GuardNote).HasMaxLength(1000);
+            e.Property(x => x.MergedBy).HasMaxLength(200);
+            e.Property(x => x.MergeSha).HasMaxLength(40);
+            e.Property(x => x.ClosedBy).HasMaxLength(200);
         });
         b.Entity<Video>(e =>
         {
