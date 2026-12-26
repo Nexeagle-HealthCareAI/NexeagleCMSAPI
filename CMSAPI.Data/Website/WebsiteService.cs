@@ -20,12 +20,13 @@ public class WebsiteService : IWebsiteService
     private readonly Func<DateTime> _now;
     private readonly ISeoMonitorService? _seo;
 
-    public WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config, ISeoMonitorService? seo = null, IDeployService? deploys = null, IPullService? pulls = null)
-        : this(db, fetch, keywords, cache, config, () => DateTime.UtcNow) { _seo = seo; _deploys = deploys; _pulls = pulls; }
+    public WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config, ISeoMonitorService? seo = null, IDeployService? deploys = null, IPullService? pulls = null, IChangeLog? changes = null)
+        : this(db, fetch, keywords, cache, config, () => DateTime.UtcNow) { _seo = seo; _deploys = deploys; _pulls = pulls; _changes = changes; }
 
     /// <summary>Manage Website → Deploys (script 63): a Prod deploy that failed or was rolled back goes on Today.</summary>
     private readonly IDeployService? _deploys;
     private readonly IPullService? _pulls;
+    private readonly IChangeLog? _changes;
 
     internal WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config, Func<DateTime> now)
     {
@@ -218,6 +219,9 @@ public class WebsiteService : IWebsiteService
         var path = WebsiteRules.NormalizePath(page.Path);
         var row = await _db.SitePageTexts.FirstOrDefaultAsync(t => t.Site == site && t.Path == path, ct);
         if (row == null || !row.HasDraft) return WorkResult<PageTextDto>.Fail(404, "There is no draft for that page.");
+        if (actor.Automatic && await ChangeLog.AutomaticTodayAsync(_db, site, _now(), ct) is var done && done >= ChangeRules.DailyLimit)
+            return WorkResult<PageTextDto>.Fail(429, $"{done} automatic changes have gone live on this site today, the most in a day. The draft stays; it can go live tomorrow, or a person can apply it now.");
+        var before = ChangeLog.Snapshot(row);
         // The content check (NMC words, prices, partner consent) on what the draft adds to the live text.
         var live = WebsiteRules.AllText(row.Title, row.Description, row.Intro, WebsiteRules.ReadFaq(row.FaqJson), WebsiteRules.ReadSections(row.SectionsJson),
             WebsiteRules.ReadLinks(row.LinksJson), row.IntroHi, WebsiteRules.ReadAbout(row.AboutJson));
@@ -236,7 +240,9 @@ public class WebsiteService : IWebsiteService
         row.AboutJson = row.DraftAboutJson;
         row.LiveAt = _now();
         row.LiveByName = actor.Name;
+        var why = row.DraftNote;
         ClearDraft(row);
+        ChangeLog.Add(_db, site, "page-text", path, $"Page text: {path}", why, actor.Name, actor.Automatic, before, ChangeLog.Snapshot(row), null, row.LiveAt.Value);
         row.UpdatedAt = row.LiveAt.Value;
         await _db.SaveChangesAsync(ct);
         ForgetPublic(site);
@@ -303,10 +309,14 @@ public class WebsiteService : IWebsiteService
     }
 
     /// <summary>Search Console figures per page for the last 28 days, from what Keywords collects.</summary>
-    private async Task<Dictionary<string, PageStat>> PageStatsAsync(string site, DateOnly fromDay, DateOnly toDay, CancellationToken ct)
+    private Task<Dictionary<string, PageStat>> PageStatsAsync(string site, DateOnly fromDay, DateOnly toDay, CancellationToken ct) =>
+        PageStatsFor(_db, site, fromDay, toDay, ct);
+
+    /// <summary>Search Console figures per page between two days, from what Keywords collects (also read by the change log).</summary>
+    internal static async Task<Dictionary<string, PageStat>> PageStatsFor(CmsDbContext db, string site, DateOnly fromDay, DateOnly toDay, CancellationToken ct)
     {
-        var rows = await (from o in _db.KeywordObservations.AsNoTracking()
-                          join k in _db.Keywords.AsNoTracking() on o.KeywordId equals k.KeywordId
+        var rows = await (from o in db.KeywordObservations.AsNoTracking()
+                          join k in db.Keywords.AsNoTracking() on o.KeywordId equals k.KeywordId
                           where k.Site == site && o.Source == "gsc" && o.Day >= fromDay && o.Day <= toDay && o.Page != null
                           group o by o.Page into g
                           select new
@@ -494,6 +504,11 @@ public class WebsiteService : IWebsiteService
         {
             try { tasks.AddRange(await _pulls.TasksAsync(s, ct)); }
             catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }   // so are pull requests
+        }
+        if (_changes != null)
+        {
+            try { tasks.AddRange(await _changes.TasksAsync(s, ct)); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }   // and changes that did worse
         }
         // Keyword opportunities, with the searches they cover.
         foreach (var o in overview.Opportunities.Take(5))

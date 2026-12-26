@@ -511,6 +511,18 @@ public class SeoMonitorService : ISeoMonitorService
         return WorkResult<IndexNowDto>.Success(await IndexNowStatusAsync(s, pages, ct));
     }
 
+    public async Task<(bool Ok, string Note)> PingIndexNowAsync(string site, IReadOnlyList<string> paths, CancellationToken ct = default)
+    {
+        var s = WebsiteRules.SiteOrDefault(site);
+        if (!IndexNowOn(s)) return (true, "IndexNow is off for this address (not the live site).");
+        var list = paths.Select(WebsiteRules.NormalizePath).Distinct().Take(100).ToList();
+        if (list.Count == 0) return (true, "No pages to send.");
+        var row = await SiteRowAsync(s, ct);
+        var (status, body) = await _fetch.PostJsonAsync("https://api.indexnow.org/indexnow", SeoRules.IndexNowBody(Base(s), row.IndexNowKey, list), ct);
+        var (ok, plain) = SeoRules.IndexNowAnswer(status, body.Length > 200 ? body[..200] : body);
+        return (ok, ok ? $"Sent {list.Count} page(s) to IndexNow." : plain);
+    }
+
     // ── Tasks for Today ─────────────────────────────────────────────────────
 
     public async Task<List<FixItemDto>> TasksAsync(string site, CancellationToken ct = default)

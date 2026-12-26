@@ -286,6 +286,10 @@ builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Appli
 builder.Services.AddTransient<CMSAPI.Application.Models.IGitHubPulls>(sp => (CMSAPI.Data.GitHub.GitHubAppClient)sp.GetRequiredService<CMSAPI.Application.Models.IGitHubApp>());
 builder.Services.AddScoped<IPullService, CMSAPI.Data.Website.PullService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.PullTools>();
+// Manage Website → Log: every change that went live, IndexNow and the before/after measure (script 66).
+builder.Services.AddScoped<IChangeLog, CMSAPI.Data.Website.ChangeLogService>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.ChangeTools>();
+builder.Services.AddHostedService<CMSAPI.Services.SiteChangeWorker>();
 builder.Services.AddHostedService<CMSAPI.Services.SiteDeployWorker>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.DriveTools>();
 // Marketing → Videos (script 62): uploads, plans and approvals here; writing out and rendering in the video worker container.

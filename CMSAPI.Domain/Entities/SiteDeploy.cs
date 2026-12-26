@@ -70,3 +70,37 @@ public class SitePull
     public DateTime? FinishedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 }
+
+/// <summary>
+/// One change that went live on a website from the CMS (66_CMSDatabase_Site_Changes.sql). Kind: page-text | pull-request
+/// | undo. Automatic: made by Claude (counted against the daily limit). The Search Console figures are for the week before
+/// and the week after, filled in about two weeks later with a Verdict: better | worse | same | too-little.
+/// </summary>
+public class SiteChange
+{
+    public Guid ChangeId { get; set; }
+    public string Site { get; set; } = string.Empty;
+    public string Kind { get; set; } = "page-text";
+    public string? Path { get; set; }
+    public string Title { get; set; } = string.Empty;
+    public string? Why { get; set; }
+    public string ByName { get; set; } = string.Empty;
+    public bool Automatic { get; set; }
+    public string? BeforeJson { get; set; }
+    public string? AfterJson { get; set; }
+    public int? PullNumber { get; set; }
+    public Guid? UndoOf { get; set; }
+    public DateTime? UndoneAt { get; set; }
+    public string? UndoneBy { get; set; }
+    public DateTime? IndexNowAt { get; set; }
+    public string? IndexNowNote { get; set; }
+    public int? BeforeImpressions { get; set; }
+    public int? BeforeClicks { get; set; }
+    public decimal? BeforePosition { get; set; }
+    public int? AfterImpressions { get; set; }
+    public int? AfterClicks { get; set; }
+    public decimal? AfterPosition { get; set; }
+    public string? Verdict { get; set; }
+    public DateTime? MeasuredAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+}
