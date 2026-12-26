@@ -453,7 +453,59 @@ public class LeadFunnelService : ILeadFunnelService
         }
         r.GoneQuiet = await QuietAsync(now, ct);
         await _db.SaveChangesAsync(ct);
+        r.Asked = await AskedAsync(now, ct);
         return r;
+    }
+
+    /// <summary>
+    /// Sorts leads' WhatsApp, Facebook and Instagram messages into what they ask and object to (LeadAskedRules), once each.
+    /// Reads the messages again from a day before the newest one sorted, so late arrivals are not missed.
+    /// </summary>
+    private async Task<int> AskedAsync(DateTime now, CancellationToken ct)
+    {
+        var last = await _db.LeadAsked.AsNoTracking().MaxAsync(a => (DateTime?)a.At, ct);
+        var since = last?.AddDays(-1) ?? now.AddDays(-180);
+        var touches = await _db.LeadTouches.AsNoTracking()
+            .Where(t => t.Kind == "in" && (t.RefType == "wa" || t.RefType == "social") && t.At >= since)
+            .OrderBy(t => t.At).Take(5000)
+            .Select(t => new { t.LeadId, t.Channel, t.RefType, t.RefId, t.At }).ToListAsync(ct);
+        if (touches.Count == 0) return 0;
+        var refIds = touches.Select(t => t.RefId).ToList();
+        var done = new HashSet<Guid>();
+        var texts = new Dictionary<Guid, string?>();
+        foreach (var chunk in refIds.Chunk(1000))
+        {
+            var c = chunk.ToList();
+            done.UnionWith(await _db.LeadAsked.AsNoTracking().Where(a => c.Contains(a.RefId)).Select(a => a.RefId).Distinct().ToListAsync(ct));
+            foreach (var m in await _db.WaMessages.AsNoTracking().Where(m => c.Contains(m.MessageId)).Select(m => new { m.MessageId, m.Body }).ToListAsync(ct)) texts[m.MessageId] = m.Body;
+            foreach (var m in await _db.SocialMessages.AsNoTracking().Where(m => c.Contains(m.MessageId)).Select(m => new { m.MessageId, m.Text }).ToListAsync(ct)) texts[m.MessageId] = m.Text;
+        }
+        var leadIds = touches.Select(t => t.LeadId).Distinct().ToList();
+        var names = new Dictionary<Guid, (string Hospital, string? Contact)>();
+        foreach (var chunk in leadIds.Chunk(1000))
+        {
+            var c = chunk.ToList();
+            foreach (var l in await _db.CmsSalesLeads.AsNoTracking().Where(l => c.Contains(l.LeadId)).Select(l => new { l.LeadId, l.HospitalName, l.ContactName }).ToListAsync(ct))
+                names[l.LeadId] = (l.HospitalName, l.ContactName);
+        }
+        var n = 0;
+        foreach (var t in touches)
+        {
+            if (done.Contains(t.RefId) || !texts.TryGetValue(t.RefId, out var text) || text == null) continue;
+            var topics = LeadAskedRules.Classify(text);
+            if (topics.Count == 0) continue;
+            var who = names.GetValueOrDefault(t.LeadId);
+            var q = LeadAskedRules.Clean(text, who.Hospital, who.Contact);
+            if (q.Length < 4) continue;
+            foreach (var topic in topics)
+            {
+                _db.LeadAsked.Add(new LeadAsked { AskedId = Guid.NewGuid(), LeadId = t.LeadId, Channel = t.Channel, Topic = topic, Question = q, RefType = t.RefType, RefId = t.RefId, At = t.At });
+                n++;
+            }
+            done.Add(t.RefId);
+        }
+        if (n > 0) await _db.SaveChangesAsync(ct);
+        return n;
     }
 
     /// <summary>A guess at who is writing on new chats, from their first messages.</summary>

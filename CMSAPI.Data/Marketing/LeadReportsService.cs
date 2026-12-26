@@ -289,6 +289,57 @@ public class LeadReportsService : ILeadReports
         return (Math.Round(total, 0), null);
     }
 
+    // ───────────────────────────── Asked ─────────────────────────────
+
+    public async Task<LeadAskedDto> AskedAsync(LeadAskedQuery q, CancellationToken ct = default)
+    {
+        var to = q.To ?? TodayIndia();
+        var from = q.From ?? to.AddDays(-6);
+        if (from > to) (from, to) = (to, from);
+        if (to.DayNumber - from.DayNumber > 366) from = to.AddDays(-366);
+        var len = to.DayNumber - from.DayNumber + 1;
+        var a = Utc(from.AddDays(-len));
+        var mid = Utc(from);
+        var b = Utc(to.AddDays(1));
+
+        var rows = _db.LeadAsked.AsNoTracking().Where(x => x.At >= a && x.At < b);
+        if (!string.IsNullOrWhiteSpace(q.Channel)) rows = rows.Where(x => x.Channel == q.Channel || x.Channel.StartsWith(q.Channel + "."));
+        if (!string.IsNullOrWhiteSpace(q.Topic)) rows = rows.Where(x => x.Topic == q.Topic);
+        if (!string.IsNullOrWhiteSpace(q.Kind)) rows = rows.Where(x => _db.CmsSalesLeads.Any(l => l.LeadId == x.LeadId && l.Kind == q.Kind));
+        if (!string.IsNullOrWhiteSpace(q.Product)) rows = rows.Where(x => _db.CmsSalesLeads.Any(l => l.LeadId == x.LeadId && l.Products != null && l.Products.Contains(q.Product)));
+        var all = await rows.ToListAsync(ct);
+        var now = all.Where(x => x.At >= mid).ToList();
+        var before = all.Where(x => x.At < mid).ToList();
+
+        var ids = now.Select(x => x.LeadId).Distinct().ToList();
+        var stages = new Dictionary<Guid, string>();
+        foreach (var chunk in ids.Chunk(1000))
+        {
+            var c = chunk.ToList();
+            foreach (var l in await _db.CmsSalesLeads.AsNoTracking().Where(l => c.Contains(l.LeadId)).Select(l => new { l.LeadId, l.Stage }).ToListAsync(ct))
+                stages[l.LeadId] = LeadStages.Normalize(l.Stage) ?? l.Stage;
+        }
+        var perTopic = string.IsNullOrWhiteSpace(q.Topic) ? 3 : 30;
+        var d = new LeadAskedDto { From = from, To = to, Messages = now.Select(x => x.RefId).Distinct().Count(), Leads = ids.Count };
+        foreach (var t in LeadAskedRules.Topics)
+        {
+            var mine = now.Where(x => x.Topic == t.Key).ToList();
+            var prev = before.Count(x => x.Topic == t.Key);
+            if (mine.Count == 0 && prev == 0) continue;
+            var leads = mine.Select(x => x.LeadId).Distinct().ToList();
+            d.Topics.Add(new LeadAskedTopic
+            {
+                Topic = t.Key, Label = t.Label, Count = mine.Count, Leads = leads.Count, Previous = prev,
+                LostAfter = leads.Count(l => stages.GetValueOrDefault(l) == LeadStages.Lost),
+                ByArea = mine.GroupBy(x => x.Channel.Split('.')[0]).ToDictionary(g => g.Key, g => g.Count()),
+                Examples = mine.OrderByDescending(x => x.At).GroupBy(x => x.Question.ToLowerInvariant()).Select(g => g.First()).Take(perTopic)
+                    .Select(x => new LeadAskedExample { Question = x.Question, Channel = x.Channel, ChannelLabel = LeadRules.Label(x.Channel), At = x.At, LeadId = x.LeadId, Stage = stages.GetValueOrDefault(x.LeadId) ?? "" }).ToList(),
+            });
+        }
+        d.Topics = d.Topics.OrderByDescending(t => t.Count).ThenByDescending(t => t.Previous).ThenBy(t => t.Topic == "other" ? 1 : 0).ToList();
+        return d;
+    }
+
     // ───────────────────────────── Board and Today ─────────────────────────────
 
     /// <summary>When each lead's last message started waiting for the team (its last non-automatic message was theirs).</summary>

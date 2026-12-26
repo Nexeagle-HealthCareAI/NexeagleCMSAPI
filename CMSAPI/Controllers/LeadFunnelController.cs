@@ -70,6 +70,11 @@ public class LeadFunnelController : ControllerBase
     public async Task<IActionResult> Board([FromQuery] LeadBoardQuery q, CancellationToken ct) =>
         Ok(new { success = true, data = await _reports.BoardAsync(q, Me, ct), canEdit = Actor.CanEdit });
 
+    /// <summary>What hospitals and doctors asked and objected to, by topic (default: the last 7 days).</summary>
+    [HttpGet("asked")]
+    public async Task<IActionResult> Asked([FromQuery] LeadAskedQuery q, CancellationToken ct) =>
+        Ok(new { success = true, data = await _reports.AskedAsync(q, ct), topics = LeadAskedRules.Topics.Select(t => new { key = t.Key, label = t.Label }) });
+
     [HttpGet("today")]
     public async Task<IActionResult> Today(CancellationToken ct) => Ok(new { success = true, data = await _reports.TodayAsync(Me, ct) });
 

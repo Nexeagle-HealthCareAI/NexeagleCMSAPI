@@ -29,6 +29,8 @@ public interface ILeadFunnelService
 /// <summary>Marketing → Leads (phase 2): the funnel, what each channel brings and costs, the board and Today.</summary>
 public interface ILeadReports
 {
+    /// <summary>What hospitals and doctors asked and objected to in a period, by topic, against the period before.</summary>
+    Task<LeadAskedDto> AskedAsync(LeadAskedQuery q, CancellationToken ct = default);
     Task<LeadFunnelDto> FunnelAsync(LeadQuery query, Guid? me, CancellationToken ct = default);
     Task<LeadChannelsDto> ChannelsAsync(LeadQuery query, Guid? me, CancellationToken ct = default);
     Task<LeadBoardDto> BoardAsync(LeadBoardQuery query, Guid? me, CancellationToken ct = default);

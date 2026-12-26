@@ -33,3 +33,19 @@ public class LeadTouch
     public Guid RefId { get; set; }
     public DateTime At { get; set; }
 }
+
+/// <summary>A question or objection in a lead's message, sorted into a topic (69_CMSDatabase_Lead_Asked.sql).</summary>
+public class LeadAsked
+{
+    public Guid AskedId { get; set; }
+    public Guid LeadId { get; set; }
+    public string Channel { get; set; } = string.Empty;
+    /// <summary>LeadAskedRules.Topics key.</summary>
+    public string Topic { get; set; } = string.Empty;
+    /// <summary>The message with names, phone numbers, emails and links taken out.</summary>
+    public string Question { get; set; } = string.Empty;
+    /// <summary>wa or social.</summary>
+    public string RefType { get; set; } = string.Empty;
+    public Guid RefId { get; set; }
+    public DateTime At { get; set; }
+}

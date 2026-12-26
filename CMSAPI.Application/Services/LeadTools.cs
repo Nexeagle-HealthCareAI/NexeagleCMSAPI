@@ -15,7 +15,7 @@ namespace CMSAPI.Application.Services;
 /// </summary>
 public class LeadTools : ICmsToolSet
 {
-    private static readonly HashSet<string> Names = new() { "lead", "lead_stage", "lead_next", "lead_link", "lead_who", "lead_log", "lead_funnel", "lead_channels", "leads_board" };
+    private static readonly HashSet<string> Names = new() { "lead", "lead_stage", "lead_next", "lead_link", "lead_who", "lead_log", "lead_funnel", "lead_channels", "leads_board", "lead_asked" };
     private readonly ILeadFunnelService _funnel;
     private readonly ILeadReports _reports;
 
@@ -44,6 +44,13 @@ public class LeadTools : ICmsToolSet
                 "each step and the biggest drop, the stage each lost lead left and the top reason, median days between stages, and the same count for the period before.", true, period),
             Tool("lead_channels", "Leads by channel", "For the same leads: what each channel (or campaign, ad, link or page) brought to each stage, and what Meta ads, Google Ads and " +
                 "WhatsApp broadcasts cost per demo and per paying customer.", true, period.Append(("group_by", E("Rows by channel, or by campaign within a channel.", "channel", "campaign"), false)).ToArray()),
+            Tool("lead_asked", "What hospitals and doctors ask", "Questions and objections in hospital and doctor leads' WhatsApp, Facebook and Instagram messages, " +
+                "sorted into topics (price, ABDM, moving old data, training, hardware, Hindi, demo time, features, support, data safety, already using another system, trial, " +
+                "not now, Doctor Dekho listing, other): messages and leads per topic this period against the period before, how many of those leads are now Lost, by " +
+                "channel, and example lines with names, phones and links taken out. Default: the last 7 days.", true,
+                ("from", S("First day, yyyy-MM-dd (India). Default: 6 days before to."), false), ("to", S("Last day, yyyy-MM-dd. Default: today."), false),
+                ("channel", S("Only this channel or area, e.g. whatsapp, instagram, whatsapp.ad."), false),
+                ("topic", E("Only this topic, with up to 30 examples.", LeadAskedRules.Topics.Select(t => t.Key).ToArray()), false)),
             Tool("leads_board", "Open leads and Today", "Open leads by stage (who, where from, days in stage, next step, owner, gone quiet, waiting for a reply) and the Today items: " +
                 "messages waiting over 15 minutes for the team, demos today and tomorrow, demos to confirm, gone quiet, payments to approve.", true,
                 ("search", S("Name, phone or town."), false), ("owner", S("me, none, or a user id."), false), ("needs_reply", B("Only leads waiting for a reply."), false),
@@ -130,6 +137,12 @@ public class LeadTools : ICmsToolSet
                     q.GroupBy = Str(args, "group_by") == "campaign" ? "campaign" : "channel";
                     return BoardToolResult.Ok(ChannelsText(await _reports.ChannelsAsync(q, u.UserId)));
                 }
+                case "lead_asked":
+                {
+                    DateOnly? D(string n) => Str(args, n) is { } v ? (DateOnly.TryParse(v, CultureInfo.InvariantCulture, out var d) ? d : throw new InputException($"{n} is a date like 2027-01-05.")) : null;
+                    var a = await _reports.AskedAsync(new LeadAskedQuery { From = D("from"), To = D("to"), Channel = Str(args, "channel"), Topic = Str(args, "topic") });
+                    return BoardToolResult.Ok(AskedText(a));
+                }
                 case "leads_board":
                 {
                     var b = await _reports.BoardAsync(new LeadBoardQuery
@@ -179,6 +192,21 @@ public class LeadTools : ICmsToolSet
             sb.AppendLine($"- {p.Label}: spend {(p.Spend is { } s ? $"₹{s:N0}" : "not known")}, {p.Enquiries} enquiries, {p.Demos} demos, {p.Paying} paying" +
                           $"{(p.PerDemo is { } d ? $", ₹{d:N0} a demo" : "")}{(p.PerPaying is { } pp ? $", ₹{pp:N0} a paying customer" : "")}{(p.Note != null ? $" ({p.Note})" : "")}");
         return sb.ToString();
+    }
+
+    private static string AskedText(LeadAskedDto a)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"What hospital and doctor leads asked, {a.From:d MMM yyyy} to {a.To:d MMM yyyy}: {a.Messages} messages from {a.Leads} leads (names, phones and links taken out).");
+        if (a.Topics.Count == 0) sb.AppendLine("No questions or objections in this period.");
+        foreach (var t in a.Topics)
+        {
+            sb.AppendLine($"- {t.Label} [{t.Topic}]: {t.Count} messages from {t.Leads} leads (period before: {t.Previous}); {t.LostAfter} of those leads are now Lost; " +
+                          string.Join(", ", t.ByArea.Select(x => $"{x.Key} {x.Value}")));
+            foreach (var e in t.Examples) sb.AppendLine($"    \"{e.Question}\" ({e.ChannelLabel}, {e.Stage}, {Ist(e.At)})");
+        }
+        var text = sb.ToString();
+        return text.Length > MaxAnswer ? text[..MaxAnswer] + "\n…(cut short: ask for one topic)" : text;
     }
 
     private static string BoardText(LeadBoardDto b)

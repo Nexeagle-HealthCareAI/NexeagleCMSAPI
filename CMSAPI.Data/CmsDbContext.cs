@@ -50,6 +50,7 @@ public class CmsDbContext : DbContext
     public DbSet<CmsSalesLeadFollowUp> CmsSalesLeadFollowUps => Set<CmsSalesLeadFollowUp>();
     public DbSet<LeadStageEvent> LeadStageEvents => Set<LeadStageEvent>();
     public DbSet<LeadTouch> LeadTouches => Set<LeadTouch>();
+    public DbSet<LeadAsked> LeadAsked => Set<LeadAsked>();
     public DbSet<CmsCampaign> CmsCampaigns => Set<CmsCampaign>();
     public DbSet<CmsSocialPost> CmsSocialPosts => Set<CmsSocialPost>();
     public DbSet<CmsWhatsappTemplate> CmsWhatsappTemplates => Set<CmsWhatsappTemplate>();
@@ -696,6 +697,19 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Rule).HasMaxLength(40);
             e.Property(x => x.Reason).HasMaxLength(500);
             e.HasIndex(x => new { x.LeadId, x.At });
+        });
+
+        b.Entity<LeadAsked>(e =>
+        {
+            e.ToTable("LeadAsked");
+            e.HasKey(x => x.AskedId);
+            e.Property(x => x.AskedId).ValueGeneratedNever();
+            e.Property(x => x.Channel).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Topic).HasMaxLength(30).IsRequired();
+            e.Property(x => x.Question).HasMaxLength(400).IsRequired();
+            e.Property(x => x.RefType).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.RefType, x.RefId, x.Topic }).IsUnique();
+            e.HasIndex(x => x.At);
         });
         b.Entity<LeadTouch>(e =>
         {

@@ -123,6 +123,8 @@ public sealed class LeadWorkResult
     public int Moved { get; set; }
     public int Linked { get; set; }
     public int GoneQuiet { get; set; }
+    /// <summary>Questions and objections sorted into topics in this run.</summary>
+    public int Asked { get; set; }
 }
 
 // ── Marketing → Leads screens (phase 2) ─────────────────────────────────────
@@ -304,4 +306,53 @@ public sealed class LeadDemoOutcomeRequest
     public string Outcome { get; set; } = string.Empty;
     /// <summary>The new time, for moved.</summary>
     public DateTime? DemoAt { get; set; }
+}
+
+// ── What people ask (phase 3) ───────────────────────────────────────────────
+
+public sealed class LeadAskedQuery
+{
+    public DateOnly? From { get; set; }
+    public DateOnly? To { get; set; }
+    /// <summary>A channel or an area (whatsapp, instagram, facebook).</summary>
+    public string? Channel { get; set; }
+    public string? Kind { get; set; }
+    public string? Product { get; set; }
+    /// <summary>Only this topic, with more examples.</summary>
+    public string? Topic { get; set; }
+}
+
+public sealed class LeadAskedExample
+{
+    public string Question { get; set; } = string.Empty;
+    public string Channel { get; set; } = string.Empty;
+    public string ChannelLabel { get; set; } = string.Empty;
+    public DateTime At { get; set; }
+    public Guid LeadId { get; set; }
+    public string Stage { get; set; } = string.Empty;
+}
+
+public sealed class LeadAskedTopic
+{
+    public string Topic { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    /// <summary>Messages about it in the period.</summary>
+    public int Count { get; set; }
+    /// <summary>Different leads who asked.</summary>
+    public int Leads { get; set; }
+    /// <summary>Messages in the period before, as long.</summary>
+    public int Previous { get; set; }
+    /// <summary>Of the leads who asked, how many are now lost.</summary>
+    public int LostAfter { get; set; }
+    public Dictionary<string, int> ByArea { get; set; } = new();
+    public List<LeadAskedExample> Examples { get; set; } = new();
+}
+
+public sealed class LeadAskedDto
+{
+    public DateOnly From { get; set; }
+    public DateOnly To { get; set; }
+    public int Messages { get; set; }
+    public int Leads { get; set; }
+    public List<LeadAskedTopic> Topics { get; set; } = new();
 }
