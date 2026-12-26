@@ -88,6 +88,8 @@ public sealed class LeadNextRequest
     /// <summary>Who owns the lead; with ClearOwner, nobody.</summary>
     public Guid? OwnerId { get; set; }
     public bool ClearOwner { get; set; }
+    /// <summary>Where the lead first came from, set by a person (a LeadRules.Channels key), for leads the CMS could not place.</summary>
+    public string? Channel { get; set; }
 }
 
 public sealed class LeadLinkRequest

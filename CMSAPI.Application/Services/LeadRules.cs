@@ -38,6 +38,7 @@ public static class LeadRules
         ("field.event", "Field · event"),
         ("field.partner", "Field · partner"),
         ("field.referral", "Field · referral"),
+        ("field.manual", "Field · added by hand"),
         ("other", "Other"),
     };
 
@@ -94,6 +95,7 @@ public static class LeadRules
             "event" => "field.event",
             "partner" => "field.partner",
             "referral" => "field.referral",
+            "manual" or "added by hand" or "crm" => "field.manual",
             _ => "other",
         };
     }

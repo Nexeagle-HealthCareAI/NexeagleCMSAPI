@@ -237,6 +237,12 @@ public class LeadFunnelService : ILeadFunnelService
             if (!await _db.CmsUsers.AnyAsync(u => u.UserId == owner, ct)) return Fail<LeadDetailDto>(404, "There is no such person in the CMS.");
             lead.AssignedToUserId = owner;
         }
+        if (request.Channel != null)
+        {
+            var ch = request.Channel.Trim();
+            if (!LeadRules.IsChannel(ch)) return Fail<LeadDetailDto>(400, "That is not one of the channels.");
+            await SetChannelAsync(actor, lead, ch, ct);
+        }
         if (request.NextStep != null) lead.NextStep = T(request.NextStep, 300);
         if (request.NextStepAt != null || request.NextStep == "") lead.NextStepAt = request.NextStepAt;
         var message = "Saved.";
@@ -251,6 +257,28 @@ public class LeadFunnelService : ILeadFunnelService
         lead.UpdatedAt = now;
         await _db.SaveChangesAsync(ct);
         return WorkResult<LeadDetailDto>.Success(await DetailAsync(lead, ct), message);
+    }
+
+    /// <summary>
+    /// A person says where the lead came from: kept as the lead's own "added" touch (RefType manual), which counts as an
+    /// origin, so the background run keeps it as the first touch unless something earlier came from them.
+    /// </summary>
+    private async Task SetChannelAsync(LeadActor actor, CmsSalesLead lead, string channel, CancellationToken ct)
+    {
+        var at = lead.FirstTouchAt is { } f && f < lead.CreatedAt ? f : lead.CreatedAt;
+        var touch = await _db.LeadTouches.FirstOrDefaultAsync(t => t.RefType == "manual" && t.RefId == lead.LeadId, ct);
+        if (touch == null)
+        {
+            touch = new LeadTouch { TouchId = Guid.NewGuid(), LeadId = lead.LeadId, Kind = "created", RefType = "manual", RefId = lead.LeadId, At = at };
+            _db.LeadTouches.Add(touch);
+        }
+        touch.Channel = channel;
+        touch.Detail = T($"Came from {LeadRules.Label(channel)}, set by {actor.ByName}", 300);
+        await _db.SaveChangesAsync(ct);
+        var ts = await _db.LeadTouches.AsNoTracking().Where(t => t.LeadId == lead.LeadId).OrderBy(t => t.At).ToListAsync(ct);
+        var (first, last) = FirstAndLast(ts);
+        lead.FirstTouchChannel = first.Channel; lead.FirstTouchDetail = T(first.Detail, 300); lead.FirstTouchAt = first.At;
+        lead.LastTouchChannel = last.Channel; lead.LastTouchDetail = T(last.Detail, 300); lead.LastTouchAt = last.At;
     }
 
     public async Task<WorkResult<LeadDetailDto>> LinkAsync(LeadActor actor, Guid leadId, LeadLinkRequest request, CancellationToken ct = default)
@@ -439,6 +467,7 @@ public class LeadFunnelService : ILeadFunnelService
         r.Suggested = await SuggestAsync(now, ct);
         var touched = await TouchesAsync(now, r, ct);
         await DriftAsync(now, ct);
+        await RemapAsync(ct);
         await AttributionAsync(touched, now, ct);
         r.Moved += await ContactMovesAsync(touched, now, ct);
         if (_product != null)
@@ -506,6 +535,24 @@ public class LeadFunnelService : ILeadFunnelService
         }
         if (n > 0) await _db.SaveChangesAsync(ct);
         return n;
+    }
+
+    /// <summary>Leads' own "added" touches stored as Other, whose saved source now maps to a channel (e.g. Manual → added by hand).</summary>
+    private async Task RemapAsync(CancellationToken ct)
+    {
+        var rows = await (from t in _db.LeadTouches
+                          join l in _db.CmsSalesLeads on t.LeadId equals l.LeadId
+                          where t.RefType == "lead" && t.Channel == "other"
+                          select new { Touch = t, l.Source, l.UtmSource, l.UtmMedium, l.UtmCampaign, Lead = l }).Take(500).ToListAsync(ct);
+        foreach (var r in rows)
+        {
+            var ch = LeadRules.ChannelFromLead(r.Source, r.UtmSource, r.UtmMedium, r.UtmCampaign);
+            if (ch == "other") continue;
+            r.Touch.Channel = ch;
+            if (r.Lead.FirstTouchChannel is null or "other") r.Lead.FirstTouchChannel = ch;
+            if (r.Lead.LastTouchChannel is null or "other") r.Lead.LastTouchChannel = ch;
+        }
+        await _db.SaveChangesAsync(ct);
     }
 
     /// <summary>A guess at who is writing on new chats, from their first messages.</summary>
@@ -755,7 +802,7 @@ public class LeadFunnelService : ILeadFunnelService
     /// </summary>
     internal static (LeadTouch First, LeadTouch Last) FirstAndLast(IReadOnlyList<LeadTouch> ordered)
     {
-        var origins = ordered.Where(t => t.Kind is "in" or "form" or "join" or "call" or "visit").ToList();
+        var origins = ordered.Where(t => t.Kind is "in" or "form" or "join" or "call" or "visit" || (t.Kind == "created" && t.RefType == "manual")).ToList();
         var first = origins.FirstOrDefault() ?? ordered.FirstOrDefault(t => t.Kind == "created") ?? ordered[0];
         var last = ordered.Where(t => t.Kind is "form" or "join" || (t.Kind == "in" && t.Channel is "whatsapp.ad" or "whatsapp.broadcast" or "whatsapp.drive")).LastOrDefault() ?? first;
         return (first, last);

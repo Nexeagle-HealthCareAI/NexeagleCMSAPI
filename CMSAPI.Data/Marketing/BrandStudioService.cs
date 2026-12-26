@@ -674,6 +674,16 @@ public class BrandStudioService : IBrandStudioService
                 changed++;
             }
 
+            // Searches taken in before the stricter rule (names like "Atif akram"): set aside, with the reason, if nobody worked on them.
+            foreach (var row in bank.Values.Where(r => r.KeywordId != null && r.Kind == "question" && r.Status == "New" && r.Asked == 0
+                                                       && !StudioRules.IsQuestion(r.Question.TrimEnd('?'), keywords.FirstOrDefault(k => k.KeywordId == r.KeywordId)?.Intent)))
+            {
+                row.Status = "Skipped";
+                row.SkipReason = "Not a question: a name or a short search (set aside by the CMS).";
+                row.UpdatedAt = now;
+                changed++;
+            }
+
             // Questions the team added: keep the enquiry count fresh too.
             foreach (var row in bank.Values.Where(r => r.KeywordId == null && r.Kind == "question"))
             {
