@@ -142,7 +142,7 @@ public class WebsiteTools : ICmsToolSet
 
     private static WebsiteActor Actor(ConnectedUser u) => new()
     {
-        UserId = u.UserId, Name = $"{u.FullName} (via Claude)", CanEdit = Has(u, "website.edit"), CanPublish = Has(u, "website.publish"),
+        UserId = u.UserId, Name = $"{u.FullName} (via Claude)", CanEdit = Has(u, "website.edit"), CanPublish = Has(u, "website.publish"), Automatic = true,
     };
 
     private static JsonObject Sections() => new()

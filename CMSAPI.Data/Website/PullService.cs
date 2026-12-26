@@ -337,11 +337,15 @@ public class PullService : IPullService
             if (p == null) return Fail<PullDoneDto>(404, $"There is no pull request #{number} on {repo.Repo}.");
             var checks = Checks(await _github.RunsForShaAsync(repo.Owner, repo.Repo, p.HeadSha, ct));
             if (MergeBlocker(p, checks.State, repo.DevBranch) is { } why) return Fail<PullDoneDto>(409, $"Not merged: {why}");
+            if (actor.ViaClaude && await ChangeLog.AutomaticTodayAsync(_db, site, _now(), ct) is var today && today >= ChangeRules.DailyLimit)
+                return Fail<PullDoneDto>(429, $"{today} automatic changes have gone live on this site today, the most in a day. Merge it tomorrow, or a person can merge it now.");
 
             var mergeSha = await _github.MergePullAsync(repo.Owner, repo.Repo, number, p.HeadSha, $"{p.Title} (#{number})", ct);
             var now = _now();
             var row = await RecordAsync(site, p, now, ct);
             row.State = "merged"; row.MergedBy = Who(actor); row.MergeSha = mergeSha.Length > 40 ? mergeSha[..40] : mergeSha; row.FinishedAt = now; row.UpdatedAt = now;
+            ChangeLog.Add(_db, site, "pull-request", null, $"Code change #{number}: {p.Title}", row.Files == null ? null : "Files: " + row.Files.Replace("\n", ", "),
+                Who(actor), actor.ViaClaude, null, null, number, now);
             await _db.SaveChangesAsync(ct);
             // The CMS's own branches go once merged; anyone else's branch stays theirs to delete.
             if (p.Head.StartsWith("cms/")) await _github.DeleteBranchAsync(repo.Owner, repo.Repo, p.Head, ct);

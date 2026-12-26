@@ -72,6 +72,7 @@ public class CmsDbContext : DbContext
     public DbSet<SiteRepo> SiteRepos => Set<SiteRepo>();
     public DbSet<SiteDeploy> SiteDeploys => Set<SiteDeploy>();
     public DbSet<SitePull> SitePulls => Set<SitePull>();
+    public DbSet<SiteChange> SiteChanges => Set<SiteChange>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<SeoPage> SeoPages => Set<SeoPage>();
@@ -1299,6 +1300,23 @@ public class CmsDbContext : DbContext
             e.Property(x => x.CheckNote).HasMaxLength(600);
             e.Property(x => x.Note).HasMaxLength(600);
             e.Property(x => x.ByName).HasMaxLength(200);
+        });
+        b.Entity<SiteChange>(e =>
+        {
+            e.ToTable("SiteChanges");
+            e.HasKey(x => x.ChangeId);
+            e.Property(x => x.ChangeId).ValueGeneratedNever();
+            e.Property(x => x.Site).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Path).HasMaxLength(400);
+            e.Property(x => x.Title).HasMaxLength(300).IsRequired();
+            e.Property(x => x.Why).HasMaxLength(1000);
+            e.Property(x => x.ByName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.UndoneBy).HasMaxLength(200);
+            e.Property(x => x.IndexNowNote).HasMaxLength(300);
+            e.Property(x => x.BeforePosition).HasPrecision(6, 1);
+            e.Property(x => x.AfterPosition).HasPrecision(6, 1);
+            e.Property(x => x.Verdict).HasMaxLength(20);
         });
         b.Entity<SitePull>(e =>
         {

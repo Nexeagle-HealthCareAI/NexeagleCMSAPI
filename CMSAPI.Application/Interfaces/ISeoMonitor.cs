@@ -24,6 +24,8 @@ public interface ISeoMonitorService
     Task<string?> IndexNowKeyAsync(string site, CancellationToken ct = default);
     /// <summary>Sends the site's new and changed pages to IndexNow (Bing). With actor: a person pressed "Send now".</summary>
     Task<WorkResult<IndexNowDto>> SendIndexNowAsync(WebsiteActor? actor, string site, CancellationToken ct = default);
+    /// <summary>Tells IndexNow (Bing) about these pages now, e.g. after their CMS text changed. Ok, or why not, in words.</summary>
+    Task<(bool Ok, string Note)> PingIndexNowAsync(string site, IReadOnlyList<string> paths, CancellationToken ct = default);
 
     // Background (SeoWorker)
     Task<int> ReadPagesAsync(string site, int max, CancellationToken ct = default);

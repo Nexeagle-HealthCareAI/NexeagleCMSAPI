@@ -8,6 +8,8 @@ public class WebsiteActor
     public string Name { get; set; } = string.Empty;
     public bool CanEdit { get; set; }
     public bool CanPublish { get; set; }
+    /// <summary>Claude acting for the person: counted against the daily limit of automatic changes (script 66).</summary>
+    public bool Automatic { get; set; }
 }
 
 public class SitePlaceDto
