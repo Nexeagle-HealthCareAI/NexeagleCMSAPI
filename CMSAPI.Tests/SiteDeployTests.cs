@@ -181,6 +181,53 @@ public class SiteDeployTests
     }
 
     [Fact]
+    public async Task A_rollback_that_runs_twice_is_not_read_as_a_redeploy_of_the_newest_commit_and_does_not_go_round()
+    {
+        var (db, gh, check, svc) = World();
+        gh.Runs["main"].Add(Run(31, "1111aaa0000", "main", "push", "completed", "success", 300));
+        await svc.SyncAsync();
+        _now = _now.AddMinutes(10);
+        gh.Runs["main"].Add(Run(32, "2222bbb0000", "main", "push", "completed", "success", 2));
+        check.Answers.Enqueue(false);
+        await svc.SyncAsync();
+        _now = _now.AddMinutes(2);
+        check.Answers.Enqueue(false);
+        await svc.SyncAsync();                                         // rolls back to 1111aaa
+        Assert.Single(gh.Dispatched);
+
+        // GitHub shows two dispatch runs on main (the rollback asked twice); the newest commit is still 2222bbb.
+        _now = _now.AddMinutes(1);
+        gh.Runs["main"].Add(Run(33, "2222bbb0000", "main", "workflow_dispatch", "completed", "cancelled", 1));
+        gh.Runs["main"].Add(Run(34, "2222bbb0000", "main", "workflow_dispatch", "completed", "success", 0));
+        check.Answers.Enqueue(false);
+        check.Answers.Enqueue(false);
+        await svc.SyncAsync();
+        _now = _now.AddMinutes(2);
+        await svc.SyncAsync();
+
+        var second = await db.SiteDeploys.SingleAsync(r => r.RunId == 34);
+        Assert.Equal("auto-rollback", second.Kind);
+        Assert.Equal("1111aaa", second.ImageTag);                       // the earlier image, not 2222bbb
+        Assert.DoesNotContain(await db.SiteDeploys.ToListAsync(), r => r.Kind == "redeploy");
+        Assert.Single(gh.Dispatched);                                   // no second automatic rollback
+    }
+
+    [Fact]
+    public void A_rollback_twin_is_only_a_rollback_started_just_before()
+    {
+        var at = _now;
+        var rows = new List<SiteDeploy>
+        {
+            new() { Env = "prod", Kind = "auto-rollback", RunId = 1, ImageTag = "1111aaa", StartedAt = at.AddMinutes(-2) },
+            new() { Env = "prod", Kind = "redeploy", RunId = 2, ImageTag = "2222bbb", StartedAt = at.AddMinutes(-1) },
+            new() { Env = "dev", Kind = "rollback", RunId = 3, ImageTag = "dev-3333ccc", StartedAt = at.AddMinutes(-1) },
+        };
+        Assert.Equal("1111aaa", DeployService.RollbackTwin(rows, "prod", at)?.ImageTag);
+        Assert.Null(DeployService.RollbackTwin(rows, "prod", at.AddMinutes(10)));
+        Assert.Equal("dev-3333ccc", DeployService.RollbackTwin(rows, "dev", at)?.ImageTag);
+    }
+
+    [Fact]
     public async Task Redeploy_is_matched_to_its_run()
     {
         var (db, gh, check, svc) = World();
