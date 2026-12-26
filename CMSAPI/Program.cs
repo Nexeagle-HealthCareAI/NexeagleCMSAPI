@@ -290,6 +290,10 @@ builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Appli
 builder.Services.AddScoped<IChangeLog, CMSAPI.Data.Website.ChangeLogService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.ChangeTools>();
 builder.Services.AddHostedService<CMSAPI.Services.SiteChangeWorker>();
+// Manage Website → Facts: the same facts on every page and listing (script 67).
+builder.Services.AddScoped<IFactsService, CMSAPI.Data.Website.FactsService>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.FactTools>();
+builder.Services.AddHostedService<CMSAPI.Services.SiteFactsWorker>();
 builder.Services.AddHostedService<CMSAPI.Services.SiteDeployWorker>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.DriveTools>();
 // Marketing → Videos (script 62): uploads, plans and approvals here; writing out and rendering in the video worker container.
