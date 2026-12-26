@@ -77,8 +77,8 @@ public static class DriveRules
     }
 
     /// <summary>Demo booked counts the leads at or past the demo; live is Closed Won.</summary>
-    public static bool IsDemo(string? stage) => stage is "Demo Scheduled" or "Demo Done" or "Negotiation" or "Closed Won";
-    public static bool IsLive(string? stage) => stage == "Closed Won";
+    public static bool IsDemo(string? stage) => LeadStages.IsDemo(stage);
+    public static bool IsLive(string? stage) => LeadStages.IsLive(stage);
 
     /// <summary>Which platform a code belongs to when no link has it (from its two letters).</summary>
     public static string? PlatformOfCode(string? code)

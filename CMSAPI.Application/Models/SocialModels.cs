@@ -295,6 +295,11 @@ public class SocialConversationDto
     public bool NeedsPerson { get; set; }
     public string? NeedsPersonReason { get; set; }
     public bool NeedsPersonUrgent { get; set; }
+    /// <summary>Lead funnel (68): who is writing: patient, hospital (a hospital or doctor) or other; null when nobody has said.</summary>
+    public string? WhoIs { get; set; }
+    public string? WhoIsBy { get; set; }
+    /// <summary>The CMS's guess from the first messages: hospital, patient, or none.</summary>
+    public string? WhoIsSuggested { get; set; }
 }
 
 public class SocialConversationQuery
@@ -476,7 +481,7 @@ public class SocialAdsDto
     public int Conversations { get; set; }
     public decimal? CostPerLead { get; set; }
     public decimal? PreviousCostPerLead { get; set; }
-    /// <summary>CRM leads from lead forms in the period that reached "Closed Won".</summary>
+    /// <summary>CRM leads from lead forms in the period that were won (Onboarding, Live or Paying).</summary>
     public int Customers { get; set; }
     public List<SocialAdDay> Days { get; set; } = new();
     public List<SocialAdRowDto> Rows { get; set; } = new();

@@ -1,3 +1,4 @@
+using CMSAPI.Application.Services;
 using System.Globalization;
 using System.Text.Json;
 using CMSAPI.Application.Interfaces;
@@ -294,7 +295,7 @@ public class GoogleReportsService : IGoogleReportsService
         copy.WebLeads = leads.Count(l => l.Source == "web");
         copy.CostPerLead = leads.Count == 0 ? null : Math.Round(copy.Spend / leads.Count, 0);
         copy.PreviousCostPerLead = previousLeads == 0 ? null : Math.Round(previousSpend / previousLeads, 0);
-        copy.Customers = stages.Count(s => s.Stage == "Closed Won");
+        copy.Customers = stages.Count(s => LeadStages.IsWon(s.Stage));
         if (level == "campaign")
             foreach (var row in copy.Rows)
             {
@@ -325,7 +326,7 @@ public class GoogleReportsService : IGoogleReportsService
         var leadIds = await _db.SocialLeads.AsNoTracking().Where(l => l.AccountId == social && l.Source == "form" && l.ReceivedAt >= start && l.ReceivedAt < end).Select(l => l.LeadId).ToListAsync(ct);
         if (spend == 0 && leadIds.Count == 0) return null;
         var stages = await _db.CmsSalesLeads.AsNoTracking().Where(x => leadIds.Contains(x.LeadId) && !x.IsDeleted).Select(x => x.Stage).ToListAsync(ct);
-        var customers = stages.Count(s => s == "Closed Won");
+        var customers = stages.Count(s => LeadStages.IsWon(s));
         return new GooglePlatformDto
         {
             Platform = "meta", Spend = spend, Leads = leadIds.Count, CostPerLead = leadIds.Count > 0 ? Math.Round(spend / leadIds.Count, 0) : null,

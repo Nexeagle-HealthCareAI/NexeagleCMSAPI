@@ -1,3 +1,4 @@
+using CMSAPI.Application.Services;
 using System.Security.Cryptography;
 using System.Text.RegularExpressions;
 using CMSAPI.Application.Interfaces;
@@ -343,7 +344,8 @@ public class GoogleSetupService : IGoogleSetupService
         var clean = new List<GoogleOutcome>();
         foreach (var o in outcomes ?? new())
         {
-            if (!GoogleShared.Stages.Contains(o.Stage) || o.Stage == "New") return WorkResult<GoogleSetupDto>.Fail(400, $"\"{o.Stage}\" is not a CRM stage that can be sent.");
+            if (LeadStages.Normalize(o.Stage) is { } st) o.Stage = st;
+            if (!GoogleShared.Stages.Contains(o.Stage) || o.Stage == LeadStages.Enquiry) return WorkResult<GoogleSetupDto>.Fail(400, $"\"{o.Stage}\" is not a CRM stage that can be sent.");
             var id = GoogleShared.Digits(o.ConversionActionId);
             if (id.Length == 0) return WorkResult<GoogleSetupDto>.Fail(400, $"Choose the Google Ads conversion action for {o.Stage}.");
             if (clean.Any(x => x.Stage == o.Stage)) return WorkResult<GoogleSetupDto>.Fail(400, $"{o.Stage} is listed twice.");

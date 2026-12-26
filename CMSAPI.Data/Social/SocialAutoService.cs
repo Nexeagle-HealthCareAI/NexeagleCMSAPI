@@ -90,7 +90,7 @@ public class SocialAutoService : ISocialAutoService
         if (accountId is { } a) q = q.Where(l => l.AccountId == a);
         var leads = await q.OrderByDescending(l => l.ReceivedAt).Take(200).ToListAsync();
         var ids = leads.Select(l => l.LeadId).ToList();
-        var crm = await _db.CmsSalesLeads.AsNoTracking().Where(x => ids.Contains(x.LeadId) && !x.IsDeleted && x.Stage == "New").ToListAsync();
+        var crm = await _db.CmsSalesLeads.AsNoTracking().Where(x => ids.Contains(x.LeadId) && !x.IsDeleted && x.Stage == LeadStages.Enquiry).ToListAsync();
         return leads.Where(l => crm.Any(c => c.LeadId == l.LeadId)).Select(l =>
         {
             var c = crm.First(x => x.LeadId == l.LeadId);

@@ -183,7 +183,7 @@ public class CrmWebhookController : ControllerBase
                 Mobile           = mobile,
                 Source           = "META_ADS",
                 UtmAdId          = adId,
-                Stage            = "New",
+                Stage            = LeadStages.Enquiry,
                 AiIntentScore    = aiAnalysis.IntentScore,
                 AiPersonaSummary = $"{aiAnalysis.BuyerPersona} | Hook: {aiAnalysis.RecommendedHook}"
             };

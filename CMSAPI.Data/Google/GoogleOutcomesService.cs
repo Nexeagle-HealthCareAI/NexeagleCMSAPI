@@ -1,3 +1,4 @@
+using CMSAPI.Application.Services;
 using CMSAPI.Application.Interfaces;
 using CMSAPI.Application.Models;
 using CMSAPI.Domain.Entities;
@@ -79,7 +80,7 @@ public class GoogleOutcomesService : IGoogleOutcomesService
                 if (!crm.TryGetValue(l.LeadId, out var c) || !GoogleShared.Reached(c.Stage, o.Stage)) continue;
                 var earlier = done.FirstOrDefault(u => u.GoogleLeadId == l.GoogleLeadId && u.Stage == o.Stage);
                 if (earlier is { Status: "sent" } || earlier is { Attempts: >= MaxAttempts }) continue;
-                var value = o.Stage == "Closed Won" && c.DealValue > 0 ? c.DealValue : o.Value;
+                var value = LeadStages.IsWon(o.Stage) && c.DealValue > 0 ? c.DealValue : o.Value;
                 // The conversion happened after the click: never before the lead arrived, never in the future.
                 var at = c.UpdatedAt < l.ReceivedAt ? l.ReceivedAt : c.UpdatedAt > now ? now : c.UpdatedAt;
                 due.Add((l, earlier, value, at));

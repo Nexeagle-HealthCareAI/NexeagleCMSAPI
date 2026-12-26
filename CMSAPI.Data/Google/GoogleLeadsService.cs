@@ -49,7 +49,7 @@ public class GoogleLeadsService : IGoogleLeadsService
         {
             LeadId = Guid.NewGuid(), LeadNumber = $"LEAD-{now:MMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
             ContactName = T(contact, 200), HospitalName = T(org, 200) ?? T(contact, 200) ?? "Unknown", Mobile = T(phone, 30), Email = T(email, 200),
-            City = T(city, 100), Source = source, Stage = "New", Priority = "Medium", UtmSource = T(utmSource, 100), UtmMedium = T(utmMedium, 100),
+            City = T(city, 100), Source = source, Stage = LeadStages.Enquiry, StageAt = DateTime.UtcNow, Priority = "Medium", UtmSource = T(utmSource, 100), UtmMedium = T(utmMedium, 100),
             UtmCampaign = T(campaign, 200), Notes = notes, CreatedAt = now, UpdatedAt = now,
         };
         _db.CmsSalesLeads.Add(lead);
@@ -266,7 +266,7 @@ public class GoogleLeadsService : IGoogleLeadsService
         var all = _db.GoogleLeads.AsNoTracking().Where(l => l.AccountId == q.AccountId);
         var recent = await all.Where(l => l.ReceivedAt >= since7).Select(l => l.Source).ToListAsync();
         var allIds = all.Select(l => l.LeadId);
-        var fresh = await _db.CmsSalesLeads.AsNoTracking().Where(x => allIds.Contains(x.LeadId) && !x.IsDeleted && x.Stage == "New").Select(x => x.CreatedAt).ToListAsync();
+        var fresh = await _db.CmsSalesLeads.AsNoTracking().Where(x => allIds.Contains(x.LeadId) && !x.IsDeleted && x.Stage == LeadStages.Enquiry).Select(x => x.CreatedAt).ToListAsync();
         var monthIds = all.Where(l => l.ReceivedAt >= monthStart).Select(l => l.LeadId);
         var monthStages = await _db.CmsSalesLeads.AsNoTracking().Where(x => monthIds.Contains(x.LeadId) && !x.IsDeleted).Select(x => x.Stage).ToListAsync();
         var sent = await _db.GoogleConversionUploads.AsNoTracking().CountAsync(u => u.AccountId == q.AccountId && u.Status == "sent" && u.SentAt >= monthStart);

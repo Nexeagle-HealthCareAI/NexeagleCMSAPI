@@ -169,6 +169,12 @@ public class SocialContact
     public bool NeedsPersonUrgent { get; set; }
     public DateTime? NeedsPersonAt { get; set; }
     public DateTime? FollowUpSentAt { get; set; }
+    // Lead funnel (68): who is writing. patient, hospital (a hospital or doctor) or other; only hospital chats become leads.
+    public string? WhoIs { get; set; }
+    public string? WhoIsBy { get; set; }
+    public DateTime? WhoIsAt { get; set; }
+    /// <summary>What the CMS guessed from the first messages (LeadRules.SuggestWho); a person confirms it.</summary>
+    public string? WhoIsSuggested { get; set; }
 }
 
 public class SocialMessage

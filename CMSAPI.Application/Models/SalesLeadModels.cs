@@ -80,7 +80,7 @@ public class CreateSalesLeadRequest
     public string? City { get; set; }
     public string? State { get; set; }
     public string Source { get; set; } = "Manual";
-    public string Stage { get; set; } = "New";
+    public string Stage { get; set; } = "Enquiry";
     public string Priority { get; set; } = "Medium";
     public string? Notes { get; set; }
     public Guid? AssignedToUserId { get; set; }

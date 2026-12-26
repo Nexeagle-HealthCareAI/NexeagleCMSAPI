@@ -153,8 +153,8 @@ public class DoctorDriveTests
         await db.SaveChangesAsync();
         await auto.RunAsync(CancellationToken.None);
         var leads = db.CmsSalesLeads.OrderBy(l => l.Mobile).ToList();
-        leads[1].Stage = "Demo Scheduled";
-        leads[2].Stage = "Closed Won";
+        leads[1].Stage = LeadStages.DemoBooked;
+        leads[2].Stage = LeadStages.Live;
         leads[2].State = "Bihar";
         await db.SaveChangesAsync();
 
