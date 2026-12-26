@@ -20,8 +20,11 @@ public class WebsiteService : IWebsiteService
     private readonly Func<DateTime> _now;
     private readonly ISeoMonitorService? _seo;
 
-    public WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config, ISeoMonitorService? seo = null)
-        : this(db, fetch, keywords, cache, config, () => DateTime.UtcNow) { _seo = seo; }
+    public WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config, ISeoMonitorService? seo = null, IDeployService? deploys = null)
+        : this(db, fetch, keywords, cache, config, () => DateTime.UtcNow) { _seo = seo; _deploys = deploys; }
+
+    /// <summary>Manage Website → Deploys (script 63): a Prod deploy that failed or was rolled back goes on Today.</summary>
+    private readonly IDeployService? _deploys;
 
     internal WebsiteService(CmsDbContext db, IWebsiteFetcher fetch, IKeywordsService keywords, IMemoryCache cache, IConfiguration config, Func<DateTime> now)
     {
@@ -454,6 +457,11 @@ public class WebsiteService : IWebsiteService
         {
             try { tasks.AddRange(await _seo.TasksAsync(s, ct)); }
             catch (Exception ex) when (ex is not OperationCanceledException) { tasks.Add(new FixItemDto { Kind = "monitor", Priority = 3, Title = "The SEO monitor could not be read", Detail = ex.Message, Action = "Try again later." }); }
+        }
+        if (_deploys != null)
+        {
+            try { tasks.AddRange(await _deploys.TasksAsync(s, ct)); }
+            catch (Exception ex) when (ex is not OperationCanceledException) { _ = ex; }   // deploys are optional on Today
         }
         // Keyword opportunities, with the searches they cover.
         foreach (var o in overview.Opportunities.Take(5))

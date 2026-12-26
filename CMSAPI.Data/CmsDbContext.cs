@@ -69,6 +69,8 @@ public class CmsDbContext : DbContext
     public DbSet<Video> Videos => Set<Video>();
     public DbSet<VideoAsset> VideoAssets => Set<VideoAsset>();
     public DbSet<VideoWorkerBeat> VideoWorkerBeats => Set<VideoWorkerBeat>();
+    public DbSet<SiteRepo> SiteRepos => Set<SiteRepo>();
+    public DbSet<SiteDeploy> SiteDeploys => Set<SiteDeploy>();
     public DbSet<WaAutoLog> WaAutoLogs => Set<WaAutoLog>();
     public DbSet<BrandProfile> BrandProfiles => Set<BrandProfile>();
     public DbSet<SeoPage> SeoPages => Set<SeoPage>();
@@ -1260,6 +1262,38 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Via).HasMaxLength(10).IsRequired();
             e.Property(x => x.Code).HasMaxLength(20);
             e.Property(x => x.Platform).HasMaxLength(20);
+        });
+        b.Entity<SiteRepo>(e =>
+        {
+            e.ToTable("SiteRepos");
+            e.HasKey(x => x.Site);
+            e.Property(x => x.Site).HasMaxLength(20);
+            e.Property(x => x.Owner).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Repo).HasMaxLength(100).IsRequired();
+            e.Property(x => x.Workflow).HasMaxLength(100).IsRequired();
+            e.Property(x => x.DevBranch).HasMaxLength(100).IsRequired();
+            e.Property(x => x.ProdBranch).HasMaxLength(100).IsRequired();
+            e.Property(x => x.DevUrl).HasMaxLength(200).IsRequired();
+            e.Property(x => x.ProdUrl).HasMaxLength(200).IsRequired();
+            e.Property(x => x.CheckPaths).HasMaxLength(600);
+        });
+        b.Entity<SiteDeploy>(e =>
+        {
+            e.ToTable("SiteDeploys");
+            e.HasKey(x => x.DeployId);
+            e.Property(x => x.DeployId).ValueGeneratedNever();
+            e.Property(x => x.Site).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Env).HasMaxLength(10).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            e.Property(x => x.RunUrl).HasMaxLength(300);
+            e.Property(x => x.Sha).HasMaxLength(40);
+            e.Property(x => x.ImageTag).HasMaxLength(40);
+            e.Property(x => x.CommitTitle).HasMaxLength(300);
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.CheckStatus).HasMaxLength(10);
+            e.Property(x => x.CheckNote).HasMaxLength(600);
+            e.Property(x => x.Note).HasMaxLength(600);
+            e.Property(x => x.ByName).HasMaxLength(200);
         });
         b.Entity<Video>(e =>
         {
