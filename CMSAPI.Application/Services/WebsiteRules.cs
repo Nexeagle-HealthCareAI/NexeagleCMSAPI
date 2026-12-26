@@ -557,18 +557,111 @@ public static class WebsiteRules
         return clean.Count == 0 ? null : JsonSerializer.Serialize(clean, new JsonSerializerOptions(JsonSerializerDefaults.Web));
     }
 
+    // ── Script 65 slots: sections, links, Hindi intro, structured-data extras ─────────────
+
+    /// <summary>The page whose intro holds the team's own lines for the site's llms.txt.</summary>
+    public const string LlmsPath = "/llms.txt";
+    public const int MaxSections = 4, MaxLinks = 8, MaxAbout = 6;
+    private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
+    private static readonly Regex Devanagari = new(@"[\u0900-\u097F]", RegexOptions.Compiled);
+
+    private static string Tidy(string? s) => Regex.Replace((s ?? string.Empty).Replace("\r", ""), @"[ \t]+", " ").Trim();
+
+    public static List<PageSection> ReadSections(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        try { return (JsonSerializer.Deserialize<List<PageSection>>(json, Web) ?? new()).Where(x => x.Heading.Length > 0 && x.Body.Length > 0).ToList(); }
+        catch (JsonException) { return new(); }
+    }
+
+    public static string? WriteSections(List<PageSection>? list)
+    {
+        var clean = (list ?? new()).Select(x => new PageSection { Heading = Tidy(x.Heading), Body = Tidy(x.Body) })
+            .Where(x => x.Heading.Length > 0 && x.Body.Length > 0).Take(MaxSections).ToList();
+        return clean.Count == 0 ? null : JsonSerializer.Serialize(clean, Web);
+    }
+
+    public static List<PageLink> ReadLinks(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        try { return (JsonSerializer.Deserialize<List<PageLink>>(json, Web) ?? new()).Where(x => x.Text.Length > 0 && LinkPathOk(x.Path)).ToList(); }
+        catch (JsonException) { return new(); }
+    }
+
+    public static string? WriteLinks(List<PageLink>? list)
+    {
+        // Checked before normalising: NormalizePath would turn https://elsewhere.com into "/".
+        var clean = (list ?? new()).Where(x => LinkPathOk(x.Path?.Trim())).Select(x => new PageLink { Text = Tidy(x.Text), Path = NormalizePath(x.Path) })
+            .Where(x => x.Text.Length > 0 && LinkPathOk(x.Path)).GroupBy(x => x.Path).Select(g => g.First()).Take(MaxLinks).ToList();
+        return clean.Count == 0 ? null : JsonSerializer.Serialize(clean, Web);
+    }
+
+    /// <summary>Only a page of the same site: /something, no scheme, no //, no spaces.</summary>
+    public static bool LinkPathOk(string? path) =>
+        path != null && path.StartsWith('/') && !path.StartsWith("//") && path.Length <= 300 && !path.Contains(' ') && !path.Contains(':') && !path.Contains('\\');
+
+    public static PageAbout ReadAbout(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        try { return JsonSerializer.Deserialize<PageAbout>(json, Web) ?? new(); }
+        catch (JsonException) { return new(); }
+    }
+
+    public static string? WriteAbout(PageAbout? a)
+    {
+        static List<string> Clean(List<string>? l) => (l ?? new()).Select(Tidy).Where(x => x.Length > 0 && x.Length <= 80).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxAbout).ToList();
+        var clean = new PageAbout { About = Clean(a?.About), AlternateNames = Clean(a?.AlternateNames) };
+        return clean.About.Count == 0 && clean.AlternateNames.Count == 0 ? null : JsonSerializer.Serialize(clean, Web);
+    }
+
+    /// <summary>All the words a draft would put on the page, for the content check.</summary>
+    public static string AllText(string? title, string? description, string? intro, IEnumerable<FaqItem> faq, IEnumerable<PageSection> sections,
+        IEnumerable<PageLink> links, string? introHi, PageAbout about) =>
+        string.Join("\n", new[] { title, description, intro, introHi }.Where(t => !string.IsNullOrWhiteSpace(t))
+            .Concat(faq.SelectMany(f => new[] { f.Q, f.A })).Concat(sections.SelectMany(x => new[] { x.Heading, x.Body }))
+            .Concat(links.Select(l => l.Text)).Concat(about.About).Concat(about.AlternateNames)!);
+
     /// <summary>Problems that stop a draft being saved, or null.</summary>
     public static string? DraftProblem(PageTextSave s)
     {
         if (string.IsNullOrWhiteSpace(s.Path)) return "Say which page (its address, e.g. /specialties/urology/purnea-bihar).";
+        var path = NormalizePath(s.Path);
+        if (path == LlmsPath)
+        {
+            if (!string.IsNullOrWhiteSpace(s.Title) || !string.IsNullOrWhiteSpace(s.Description) || (s.Faq?.Count ?? 0) > 0 || (s.Sections?.Count ?? 0) > 0
+                || (s.Links?.Count ?? 0) > 0 || !string.IsNullOrWhiteSpace(s.IntroHi) || (s.About?.About.Count ?? 0) + (s.About?.AlternateNames.Count ?? 0) > 0)
+                return "For /llms.txt, write only the intro: the lines added to the site's llms.txt, one fact per line.";
+            var lines = (s.Intro ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (lines.Length == 0) return "Give the lines to add to llms.txt.";
+            if (lines.Length > 40) return "Up to 40 lines for llms.txt.";
+            if (lines.Any(l => l.Length > 400)) return "Each llms.txt line is at most 400 characters.";
+            if (lines.Any(l => l.StartsWith('#'))) return "Lines for llms.txt are facts, not headings: leave out #.";
+            return null;
+        }
         if ((s.Title?.Trim().Length ?? 0) > 200) return "The title is too long (200 characters at most; 60 shows on Google).";
         if ((s.Description?.Trim().Length ?? 0) > 400) return "The description is too long (400 characters at most; 160 shows on Google).";
         if ((s.Intro?.Trim().Length ?? 0) > 4000) return "The intro is too long (4,000 characters at most).";
         if ((s.Faq?.Count ?? 0) > 12) return "Up to 12 questions.";
-        if (new[] { s.Title, s.Description, s.Intro }.All(string.IsNullOrWhiteSpace) && (s.Faq == null || s.Faq.Count == 0))
-            return "Nothing to save: give a title, description, intro or questions.";
-        if (new[] { s.Title, s.Description, s.Intro }.Concat((s.Faq ?? new()).SelectMany(f => new[] { f.Q, f.A }))
-            .Any(t => t != null && Regex.IsMatch(t, @"<\s*(script|iframe|style)\b", RegexOptions.IgnoreCase)))
+        if ((s.Sections?.Count ?? 0) > MaxSections) return $"Up to {MaxSections} sections.";
+        if (s.Sections?.Any(x => Tidy(x.Heading).Length > 100) == true) return "A section heading is at most 100 characters.";
+        if (s.Sections?.Any(x => Tidy(x.Body).Length > 2500) == true) return "A section is at most 2,500 characters.";
+        if (s.Sections?.Any(x => (Tidy(x.Heading).Length == 0) != (Tidy(x.Body).Length == 0)) == true) return "Each section needs both a heading and its text.";
+        if ((s.Links?.Count ?? 0) > MaxLinks) return $"Up to {MaxLinks} links.";
+        if (s.Links?.FirstOrDefault(l => !LinkPathOk(l.Path?.Trim())) is { } bad)
+            return $"\"{bad.Path}\" is not a page of this site: links go to an address on the same site, starting with / (e.g. /specialties/urology/purnea-bihar).";
+        if (s.Links?.Any(l => Tidy(l.Text).Length is 0 or > 80) == true) return "Each link needs its words, up to 80 characters.";
+        if (!string.IsNullOrWhiteSpace(s.IntroHi))
+        {
+            if (s.IntroHi.Trim().Length > 1500) return "The Hindi intro is at most 1,500 characters.";
+            if (!Devanagari.IsMatch(s.IntroHi)) return "The Hindi intro is written in Devanagari (हिंदी).";
+        }
+        if ((s.About?.About.Count ?? 0) > MaxAbout || (s.About?.AlternateNames.Count ?? 0) > MaxAbout) return $"Up to {MaxAbout} topics and {MaxAbout} other names.";
+        var hasNew = (s.Sections?.Count ?? 0) > 0 || (s.Links?.Count ?? 0) > 0 || !string.IsNullOrWhiteSpace(s.IntroHi) || (s.About?.About.Count ?? 0) + (s.About?.AlternateNames.Count ?? 0) > 0;
+        if (new[] { s.Title, s.Description, s.Intro }.All(string.IsNullOrWhiteSpace) && (s.Faq == null || s.Faq.Count == 0) && !hasNew)
+            return "Nothing to save: give a title, description, intro, questions, sections, links, a Hindi intro or topics.";
+        var all = new[] { s.Title, s.Description, s.Intro, s.IntroHi }.Concat((s.Faq ?? new()).SelectMany(f => new[] { f.Q, f.A }))
+            .Concat((s.Sections ?? new()).SelectMany(x => new[] { x.Heading, x.Body })).Concat((s.Links ?? new()).Select(l => l.Text));
+        if (all.Any(t => t != null && Regex.IsMatch(t, @"<\s*(script|iframe|style)\b", RegexOptions.IgnoreCase)))
             return "Page text is plain text; scripts and frames are not allowed.";
         return null;
     }

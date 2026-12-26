@@ -30,12 +30,21 @@ public class SitePageText
     public string? Description { get; set; }
     public string? Intro { get; set; }
     public string? FaqJson { get; set; }
+    // Script 65: more slots the sites show in a fixed place (sections, internal links, a Hindi intro, structured-data extras).
+    public string? SectionsJson { get; set; }
+    public string? LinksJson { get; set; }
+    public string? IntroHi { get; set; }
+    public string? AboutJson { get; set; }
     public DateTime? LiveAt { get; set; }
     public string? LiveByName { get; set; }
     public string? DraftTitle { get; set; }
     public string? DraftDescription { get; set; }
     public string? DraftIntro { get; set; }
     public string? DraftFaqJson { get; set; }
+    public string? DraftSectionsJson { get; set; }
+    public string? DraftLinksJson { get; set; }
+    public string? DraftIntroHi { get; set; }
+    public string? DraftAboutJson { get; set; }
     public string? DraftNote { get; set; }
     public string? DraftByName { get; set; }
     public DateTime? DraftAt { get; set; }

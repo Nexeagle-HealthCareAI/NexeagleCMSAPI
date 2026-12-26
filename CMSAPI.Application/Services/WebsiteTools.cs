@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using CMSAPI.Application.Interfaces;
 using CMSAPI.Application.Models;
 using static CMSAPI.Application.Services.CmsToolKit;
@@ -15,7 +16,7 @@ public class WebsiteTools : ICmsToolSet
 {
     private static readonly HashSet<string> Names = new()
     {
-        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "doctor_profiles", "doctor_listing_record", "google_doctor_leads", "google_doctor_lead_save", "doctor_records", "doctor_record_save",
+        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "page_text_apply", "doctor_profiles", "doctor_listing_record", "google_doctor_leads", "google_doctor_lead_save", "doctor_records", "doctor_record_save",
     };
 
     private readonly IWebsiteService _website;
@@ -51,7 +52,7 @@ public class WebsiteTools : ICmsToolSet
                 site, ("only_problems", B("Only places that need work (no doctors, no pages, page two, not clicked)."), false)),
             Tool("fix_list", "Website fix list", "Problems to fix, most urgent first: duplicate doctor pages, page-two pages, pages not clicked, topics named from page IDs, towns with no doctors, drafts waiting.", true, site),
             Tool("site_places", "Places served", "The towns and their neighbourhoods or markets the site serves, with the address part each uses in page addresses.", true, site),
-            Tool("page_text", "Page text", "The text a page shows (title, description, intro, questions) and any draft waiting, by its address.", true,
+            Tool("page_text", "Page text", "The text a page shows (title, description, intro, questions, sections, links, Hindi intro, structured-data topics) and any draft waiting, by its address. /llms.txt holds the lines added to the site's llms.txt.", true,
                 ("path", S("The page address, e.g. /specialties/urology/purnea-bihar."), true), site),
             Tool("page_check", "Check a page", "Reads a live page and checks title, description, main heading, canonical, structured data, amount of text, links and speed, against a search phrase.", true,
                 ("url", S("The page address or full URL on Doctor Dekho or nexeagle.com."), true),
@@ -107,16 +108,28 @@ public class WebsiteTools : ICmsToolSet
                 ("address", S("The address the listing shows."), false),
                 ("note", S("Anything worth knowing, e.g. the listing says permanently closed."), false)));
         if (Has(u, "website.edit"))
-            tools.Add(Tool("page_text_suggest", "Suggest page text", "Saves new text for a page as a draft beside the live text; nothing changes on the site until a person applies it. " +
-                "Write for people in the town first: name the place as people search it (Purnia, Kishanganj), keep medical statements accurate and cautious, never invent doctors, fees or numbers.", false,
-                ("path", S("The page address, e.g. /specialties/urology/purnea-bihar."), true),
+            tools.Add(Tool("page_text_suggest", "Suggest page text", "Saves new text for a page as a draft beside the live text; nothing changes on the site until it is applied " +
+                "(page_text_apply, or a person in Marketing → Manage Website → Pages). " +
+                "Write for people in the town first: name the place as people search it (Purnia, Kishanganj), keep medical statements accurate and cautious, never invent doctors, fees or numbers. " +
+                "Besides the title, description, intro and questions, a page can have up to 4 sections, up to 8 links to other pages of the same site, a short Hindi intro and structured-data topics; " +
+                "a slot left out keeps what the page has. For path /llms.txt give only the intro: the lines added to the site's llms.txt, one fact per line.", false,
+                ("path", S("The page address, e.g. /specialties/urology/purnea-bihar, or /llms.txt."), true),
                 site,
                 ("main_keyword", S("The main phrase it should rank for."), false),
                 ("title", S("Title shown on Google, 30 to 60 characters, with the phrase and the town."), false),
                 ("description", S("Description shown under the title, 120 to 160 characters."), false),
                 ("intro", S("A short intro shown at the top of the page (plain text, 60 to 150 words)."), false),
                 ("faq", S("Questions and answers, each as a line starting Q: followed by a line starting A:."), false),
+                ("sections", Sections(), false),
+                ("links", Links(), false),
+                ("intro_hi", S("A short intro in Hindi (Devanagari), 30 to 100 words; empty text removes it."), false),
+                ("about", Strings("Topics the page is about, for structured data (schema.org about), e.g. Kidney stones. Up to 6; an empty list removes them."), false),
+                ("alternate_names", Strings("Other names people search for it by, e.g. पथरी का डॉक्टर, kidney stone doctor Purnia. Up to 6; an empty list removes them."), false),
                 ("note", S("Why: the searches it answers and what the figures showed."), false)));
+        if (Has(u, "website.publish"))
+            tools.Add(Tool("page_text_apply", "Put page text live", "Puts a page's draft live. The content check runs first (no NMC promise or cure words, Doctor Dekho free for life and 1HMS up to ₹12,000 a year, " +
+                "no partner named without consent); a draft that fails stays a draft. The site shows it within five minutes. Medical articles belong in the Health Wiki, which needs a doctor's approval.", false,
+                ("path", S("The page address with the draft."), true), site));
         return tools;
     }
 
@@ -129,13 +142,50 @@ public class WebsiteTools : ICmsToolSet
 
     private static WebsiteActor Actor(ConnectedUser u) => new()
     {
-        UserId = u.UserId, Name = $"{u.FullName} (via Claude)", CanEdit = Has(u, "website.edit"), CanPublish = false,
+        UserId = u.UserId, Name = $"{u.FullName} (via Claude)", CanEdit = Has(u, "website.edit"), CanPublish = Has(u, "website.publish"),
     };
+
+    private static JsonObject Sections() => new()
+    {
+        ["type"] = "array", ["description"] = $"Up to {WebsiteRules.MaxSections} extra sections shown in the page's CMS slot (plain text; a blank line starts a new paragraph). An empty list removes them.",
+        ["items"] = new JsonObject
+        {
+            ["type"] = "object", ["additionalProperties"] = false, ["required"] = new JsonArray("heading", "body"),
+            ["properties"] = new JsonObject { ["heading"] = S("The section's heading, up to 100 characters."), ["body"] = S("Its text, up to 2,500 characters.") },
+        },
+    };
+
+    private static JsonObject Links() => new()
+    {
+        ["type"] = "array", ["description"] = $"Up to {WebsiteRules.MaxLinks} links to other pages of the same site, shown as related pages. An empty list removes them.",
+        ["items"] = new JsonObject
+        {
+            ["type"] = "object", ["additionalProperties"] = false, ["required"] = new JsonArray("text", "path"),
+            ["properties"] = new JsonObject { ["text"] = S("The link's words, e.g. Kidney stone doctors in Purnia."), ["path"] = S("The page's address, starting with /.") },
+        },
+    };
+
+    private static JsonObject Strings(string description) => new() { ["type"] = "array", ["description"] = description, ["items"] = new JsonObject { ["type"] = "string" } };
+
+    private static List<T>? Objects<T>(JsonElement args, string name, Func<JsonElement, T> read)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var v) || v.ValueKind == JsonValueKind.Null) return null;
+        if (v.ValueKind != JsonValueKind.Array) throw new InputException($"{name} is a list.");
+        return v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.Object).Select(read).ToList();
+    }
+
+    private static List<string>? StringList(JsonElement args, string name)
+    {
+        if (args.ValueKind != JsonValueKind.Object || !args.TryGetProperty(name, out var v) || v.ValueKind == JsonValueKind.Null) return null;
+        if (v.ValueKind != JsonValueKind.Array) throw new InputException($"{name} is a list of words.");
+        return v.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => x.GetString()!).ToList();
+    }
 
     public async Task<BoardToolResult> CallAsync(ConnectedUser u, string name, JsonElement args)
     {
         if (!Has(u, "website.view")) return BoardToolResult.Fail("Your role does not include Manage Website.");
         if (name is "page_text_suggest" or "doctor_listing_record" && !Has(u, "website.edit")) return BoardToolResult.Fail("Your role can look at the website but not change it.");
+        if (name == "page_text_apply" && !Has(u, "website.publish")) return BoardToolResult.Fail("Putting page text live needs the website.publish permission.");
         try
         {
             switch (name)
@@ -189,14 +239,28 @@ public class WebsiteTools : ICmsToolSet
                 case "page_text": return FromResult(await _website.PageTextAsync(Site(args), Need(args, "path")), "Page text (live, and any draft waiting):");
                 case "page_check": return Check(await _website.CheckPageAsync(new PageCheckRequest { Url = Need(args, "url"), Keyword = Str(args, "keyword") }));
                 case "page_text_suggest":
+                {
+                    var aboutList = StringList(args, "about");
+                    var altList = StringList(args, "alternate_names");
                     var r = await _website.SaveDraftAsync(Actor(u), new PageTextSave
                     {
                         Site = Site(args), Path = Need(args, "path"), MainKeyword = Str(args, "main_keyword"), Title = Str(args, "title"),
                         Description = Str(args, "description"), Intro = Str(args, "intro"), Faq = ParseFaq(Str(args, "faq")), Note = Str(args, "note"),
+                        Sections = Objects(args, "sections", x => new PageSection { Heading = Str(x, "heading") ?? "", Body = Str(x, "body") ?? "" }),
+                        Links = Objects(args, "links", x => new PageLink { Text = Str(x, "text") ?? "", Path = Str(x, "path") ?? "" }),
+                        IntroHi = Str(args, "intro_hi"),
+                        About = aboutList == null && altList == null ? null : new PageAbout { About = aboutList ?? new(), AlternateNames = altList ?? new() },
                     });
                     return r.Ok
-                        ? BoardToolResult.Ok($"Draft saved for {r.Data!.Path}. Nothing is live yet: a person applies it in Marketing → Manage Website → Page text.")
+                        ? BoardToolResult.Ok($"Draft saved for {r.Data!.Path}. Nothing is live yet: " +
+                            (Has(u, "website.publish") ? "put it live with page_text_apply, or a person applies it in Marketing → Manage Website → Pages." : "a person applies it in Marketing → Manage Website → Pages."))
                         : BoardToolResult.Fail(r.Message ?? "The draft was not saved.");
+                }
+                case "page_text_apply":
+                {
+                    var r = await _website.ApplyDraftAsync(Actor(u), new PageTextRef { Site = Site(args), Path = Need(args, "path") });
+                    return r.Ok ? BoardToolResult.Ok($"{r.Data!.Path} is live: {r.Message}") : BoardToolResult.Fail(r.Message ?? "It was not put live.");
+                }
                 default: return BoardToolResult.Fail("There is no website tool called " + name + ".");
             }
         }

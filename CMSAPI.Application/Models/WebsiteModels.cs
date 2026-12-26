@@ -54,6 +54,14 @@ public class PageTextDto
     public string? Description { get; set; }
     public string? Intro { get; set; }
     public List<FaqItem> Faq { get; set; } = new();
+    /// <summary>Extra sections the site shows in its CMS slot (script 65).</summary>
+    public List<PageSection> Sections { get; set; } = new();
+    /// <summary>Links to other pages of the same site, shown as "Related pages".</summary>
+    public List<PageLink> Links { get; set; } = new();
+    /// <summary>A short intro in Hindi (Devanagari).</summary>
+    public string? IntroHi { get; set; }
+    /// <summary>Structured-data extras: what the page is about, and other names people use for it.</summary>
+    public PageAbout About { get; set; } = new();
     public DateTime? LiveAt { get; set; }
     public string? LiveByName { get; set; }
     public PageTextDraftDto? Draft { get; set; }
@@ -65,6 +73,14 @@ public class PageTextDraftDto
     public string? Description { get; set; }
     public string? Intro { get; set; }
     public List<FaqItem> Faq { get; set; } = new();
+    /// <summary>Extra sections the site shows in its CMS slot (script 65).</summary>
+    public List<PageSection> Sections { get; set; } = new();
+    /// <summary>Links to other pages of the same site, shown as "Related pages".</summary>
+    public List<PageLink> Links { get; set; } = new();
+    /// <summary>A short intro in Hindi (Devanagari).</summary>
+    public string? IntroHi { get; set; }
+    /// <summary>Structured-data extras: what the page is about, and other names people use for it.</summary>
+    public PageAbout About { get; set; } = new();
     public string? Note { get; set; }
     public string? ByName { get; set; }
     public DateTime? At { get; set; }
@@ -78,6 +94,24 @@ public class PublicPageTextDto
     public string? Description { get; set; }
     public string? Intro { get; set; }
     public List<FaqItem> Faq { get; set; } = new();
+    /// <summary>Extra sections the site shows in its CMS slot (script 65).</summary>
+    public List<PageSection> Sections { get; set; } = new();
+    /// <summary>Links to other pages of the same site, shown as "Related pages".</summary>
+    public List<PageLink> Links { get; set; } = new();
+    /// <summary>A short intro in Hindi (Devanagari).</summary>
+    public string? IntroHi { get; set; }
+    /// <summary>Structured-data extras: what the page is about, and other names people use for it.</summary>
+    public PageAbout About { get; set; } = new();
+}
+
+public class PageSection { public string Heading { get; set; } = string.Empty; public string Body { get; set; } = string.Empty; }
+public class PageLink { public string Text { get; set; } = string.Empty; public string Path { get; set; } = "/"; }
+public class PageAbout
+{
+    /// <summary>Topics the page is about (schema.org about), e.g. "Kidney stones".</summary>
+    public List<string> About { get; set; } = new();
+    /// <summary>Other names people search for it by (schema.org alternateName), e.g. "पथरी का डॉक्टर".</summary>
+    public List<string> AlternateNames { get; set; } = new();
 }
 
 public class PublicPlaceDto
@@ -98,6 +132,11 @@ public class PageTextSave
     public string? Description { get; set; }
     public string? Intro { get; set; }
     public List<FaqItem>? Faq { get; set; }
+    /// <summary>Script 65 slots. Left out (null): the draft keeps what is live; an empty list or text clears it.</summary>
+    public List<PageSection>? Sections { get; set; }
+    public List<PageLink>? Links { get; set; }
+    public string? IntroHi { get; set; }
+    public PageAbout? About { get; set; }
     public string? Note { get; set; }
 }
 

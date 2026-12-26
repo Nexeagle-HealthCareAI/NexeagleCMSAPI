@@ -149,10 +149,13 @@ public class WebsiteService : IWebsiteService
     {
         Site = t.Site, Path = t.Path, Url = Base(t.Site) + t.Path, MainKeyword = t.MainKeyword,
         Title = t.Title, Description = t.Description, Intro = t.Intro, Faq = WebsiteRules.ReadFaq(t.FaqJson),
+        Sections = WebsiteRules.ReadSections(t.SectionsJson), Links = WebsiteRules.ReadLinks(t.LinksJson), IntroHi = t.IntroHi, About = WebsiteRules.ReadAbout(t.AboutJson),
         LiveAt = t.LiveAt, LiveByName = t.LiveByName,
         Draft = t.HasDraft ? new PageTextDraftDto
         {
             Title = t.DraftTitle, Description = t.DraftDescription, Intro = t.DraftIntro, Faq = WebsiteRules.ReadFaq(t.DraftFaqJson),
+            Sections = WebsiteRules.ReadSections(t.DraftSectionsJson), Links = WebsiteRules.ReadLinks(t.DraftLinksJson), IntroHi = t.DraftIntroHi,
+            About = WebsiteRules.ReadAbout(t.DraftAboutJson),
             Note = t.DraftNote, ByName = t.DraftByName, At = t.DraftAt,
         } : null,
     };
@@ -191,6 +194,13 @@ public class WebsiteService : IWebsiteService
         row.DraftDescription = Clean(save.Description, 400);
         row.DraftIntro = Clean(save.Intro, 4000);
         row.DraftFaqJson = WebsiteRules.WriteFaq(save.Faq);
+        // The script 65 slots: left out of a save, they stay as the draft (or, with no draft, the live page) has them, so an
+        // older screen or a tool that does not know them never clears them.
+        var had = row.HasDraft;
+        row.DraftSectionsJson = save.Sections == null ? (had ? row.DraftSectionsJson : row.SectionsJson) : WebsiteRules.WriteSections(save.Sections);
+        row.DraftLinksJson = save.Links == null ? (had ? row.DraftLinksJson : row.LinksJson) : WebsiteRules.WriteLinks(save.Links);
+        row.DraftIntroHi = save.IntroHi == null ? (had ? row.DraftIntroHi : row.IntroHi) : Clean(save.IntroHi, 1500);
+        row.DraftAboutJson = save.About == null ? (had ? row.DraftAboutJson : row.AboutJson) : WebsiteRules.WriteAbout(save.About);
         row.DraftNote = Clean(save.Note, 1000);
         row.DraftByName = actor.Name;
         row.DraftAt = now;
@@ -208,10 +218,22 @@ public class WebsiteService : IWebsiteService
         var path = WebsiteRules.NormalizePath(page.Path);
         var row = await _db.SitePageTexts.FirstOrDefaultAsync(t => t.Site == site && t.Path == path, ct);
         if (row == null || !row.HasDraft) return WorkResult<PageTextDto>.Fail(404, "There is no draft for that page.");
+        // The content check (NMC words, prices, partner consent) on what the draft adds to the live text.
+        var live = WebsiteRules.AllText(row.Title, row.Description, row.Intro, WebsiteRules.ReadFaq(row.FaqJson), WebsiteRules.ReadSections(row.SectionsJson),
+            WebsiteRules.ReadLinks(row.LinksJson), row.IntroHi, WebsiteRules.ReadAbout(row.AboutJson));
+        var draft = WebsiteRules.AllText(row.DraftTitle, row.DraftDescription, row.DraftIntro, WebsiteRules.ReadFaq(row.DraftFaqJson), WebsiteRules.ReadSections(row.DraftSectionsJson),
+            WebsiteRules.ReadLinks(row.DraftLinksJson), row.DraftIntroHi, WebsiteRules.ReadAbout(row.DraftAboutJson));
+        var problems = WebContentGuard.Problems(path, WebContentGuard.AddedLines(live, draft),
+            await CMSAPI.Data.Marketing.ContentOpsService.ConsentListAsync(_db, ct), DateOnly.FromDateTime(_now().AddHours(5.5)));
+        if (problems.Count > 0) return WorkResult<PageTextDto>.Fail(422, "Not live: the content check found " + string.Join(" ", problems) + " Change the draft and apply again.");
         row.Title = row.DraftTitle;
         row.Description = row.DraftDescription;
         row.Intro = row.DraftIntro;
         row.FaqJson = row.DraftFaqJson;
+        row.SectionsJson = row.DraftSectionsJson;
+        row.LinksJson = row.DraftLinksJson;
+        row.IntroHi = row.DraftIntroHi;
+        row.AboutJson = row.DraftAboutJson;
         row.LiveAt = _now();
         row.LiveByName = actor.Name;
         ClearDraft(row);
@@ -224,6 +246,7 @@ public class WebsiteService : IWebsiteService
     private static void ClearDraft(SitePageText row)
     {
         row.DraftTitle = row.DraftDescription = row.DraftIntro = row.DraftFaqJson = row.DraftNote = row.DraftByName = null;
+        row.DraftSectionsJson = row.DraftLinksJson = row.DraftIntroHi = row.DraftAboutJson = null;
         row.DraftAt = null;
         row.HasDraft = false;
     }
@@ -264,7 +287,10 @@ public class WebsiteService : IWebsiteService
             return rows.Select(t => new PublicPageTextDto
             {
                 Path = t.Path, Title = t.Title, Description = t.Description, Intro = t.Intro, Faq = WebsiteRules.ReadFaq(t.FaqJson),
-            }).Where(t => t.Title != null || t.Description != null || t.Intro != null || t.Faq.Count > 0).ToList();
+                Sections = WebsiteRules.ReadSections(t.SectionsJson), Links = WebsiteRules.ReadLinks(t.LinksJson), IntroHi = t.IntroHi,
+                About = WebsiteRules.ReadAbout(t.AboutJson),
+            }).Where(t => t.Title != null || t.Description != null || t.Intro != null || t.Faq.Count > 0 || t.Sections.Count > 0 || t.Links.Count > 0
+                          || t.IntroHi != null || t.About.About.Count + t.About.AlternateNames.Count > 0).ToList();
         }))!;
     }
 
