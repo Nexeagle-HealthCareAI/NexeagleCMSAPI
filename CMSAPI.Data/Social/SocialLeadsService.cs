@@ -53,7 +53,7 @@ public class SocialLeadsService : ISocialLeadsService
         var lead = new CmsSalesLead
         {
             LeadId = Guid.NewGuid(), LeadNumber = SocialShared.LeadNumber(), ContactName = Trim(contact, 200), HospitalName = Trim(org ?? contact, 200),
-            Mobile = Trim(phone, 30), Email = Trim(email, 200), City = Trim(city, 100), Source = source, Stage = "New", Priority = "Medium",
+            Mobile = Trim(phone, 30), Email = Trim(email, 200), City = Trim(city, 100), Source = source, Stage = LeadStages.Enquiry, StageAt = DateTime.UtcNow, Priority = "Medium",
             UtmSource = platform, UtmMedium = medium, UtmCampaign = Trim(campaign, 200), UtmAdId = Trim(adId, 100), BedCount = beds, Notes = notes,
             CreatedByUserId = userId, CreatedAt = now, UpdatedAt = now,
         };
@@ -107,8 +107,8 @@ public class SocialLeadsService : ISocialLeadsService
         var since = _now().AddDays(-7);
         var recent = await _db.SocialLeads.AsNoTracking().Where(l => l.AccountId == q.AccountId && l.ReceivedAt >= since).Select(l => new { l.Source }).ToListAsync();
         var allIds = _db.SocialLeads.Where(l => l.AccountId == q.AccountId).Select(l => l.LeadId);
-        var fresh = await _db.CmsSalesLeads.AsNoTracking().Where(x => allIds.Contains(x.LeadId) && !x.IsDeleted && x.Stage == "New").Select(x => x.CreatedAt).ToListAsync();
-        var won = await _db.CmsSalesLeads.AsNoTracking().CountAsync(x => allIds.Contains(x.LeadId) && !x.IsDeleted && x.Stage == "Closed Won");
+        var fresh = await _db.CmsSalesLeads.AsNoTracking().Where(x => allIds.Contains(x.LeadId) && !x.IsDeleted && x.Stage == LeadStages.Enquiry).Select(x => x.CreatedAt).ToListAsync();
+        var won = await _db.CmsSalesLeads.AsNoTracking().CountAsync(x => allIds.Contains(x.LeadId) && !x.IsDeleted && LeadStages.WonStages.Contains(x.Stage));
         var forms = await _db.SocialLeadForms.AsNoTracking().Where(f => f.AccountId == q.AccountId).OrderBy(f => f.Name).ToListAsync();
 
         return WorkResult<SocialLeadPage>.Success(new SocialLeadPage

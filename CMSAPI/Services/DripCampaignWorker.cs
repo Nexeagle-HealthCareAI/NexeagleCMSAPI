@@ -52,7 +52,7 @@ public class DripCampaignWorker : BackgroundService
             .Include(l => l.FollowUps)
             .Where(l => !l.IsDeleted
                      && !l.IsDndEnabled
-                     && (l.Stage == "New" || l.Stage == "Contacted")
+                     && (l.Stage == LeadStages.Enquiry || l.Stage == LeadStages.Talking)
                      && l.CreatedAt >= fourteenDaysAgo)
             .ToListAsync(ct);
 

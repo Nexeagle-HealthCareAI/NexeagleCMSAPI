@@ -48,6 +48,8 @@ public class CmsDbContext : DbContext
     public DbSet<MigrationDoctorMap> MigrationDoctorMaps => Set<MigrationDoctorMap>();
     public DbSet<CmsSalesLead> CmsSalesLeads => Set<CmsSalesLead>();
     public DbSet<CmsSalesLeadFollowUp> CmsSalesLeadFollowUps => Set<CmsSalesLeadFollowUp>();
+    public DbSet<LeadStageEvent> LeadStageEvents => Set<LeadStageEvent>();
+    public DbSet<LeadTouch> LeadTouches => Set<LeadTouch>();
     public DbSet<CmsCampaign> CmsCampaigns => Set<CmsCampaign>();
     public DbSet<CmsSocialPost> CmsSocialPosts => Set<CmsSocialPost>();
     public DbSet<CmsWhatsappTemplate> CmsWhatsappTemplates => Set<CmsWhatsappTemplate>();
@@ -655,6 +657,13 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Source).HasMaxLength(50).IsRequired();
             e.Property(x => x.Stage).HasMaxLength(50).IsRequired();
             e.Property(x => x.Priority).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(20);
+            e.Property(x => x.Products).HasMaxLength(100);
+            e.Property(x => x.FirstTouchChannel).HasMaxLength(40);
+            e.Property(x => x.FirstTouchDetail).HasMaxLength(300);
+            e.Property(x => x.LastTouchChannel).HasMaxLength(40);
+            e.Property(x => x.LastTouchDetail).HasMaxLength(300);
+            e.Property(x => x.NextStep).HasMaxLength(300);
             e.HasOne(x => x.AssignedTo)
                 .WithMany()
                 .HasForeignKey(x => x.AssignedToUserId)
@@ -673,6 +682,32 @@ public class CmsDbContext : DbContext
             e.Property(x => x.ActivityType).HasMaxLength(50).IsRequired();
             e.Property(x => x.AuthorName).HasMaxLength(150);
             e.Property(x => x.Notes).IsRequired();
+        });
+
+        // Lead funnel (68_CMSDatabase_Lead_Funnel.sql)
+        b.Entity<LeadStageEvent>(e =>
+        {
+            e.ToTable("LeadStageEvents");
+            e.HasKey(x => x.EventId);
+            e.Property(x => x.EventId).ValueGeneratedNever();
+            e.Property(x => x.FromStage).HasMaxLength(50);
+            e.Property(x => x.ToStage).HasMaxLength(50).IsRequired();
+            e.Property(x => x.ByName).HasMaxLength(200).IsRequired();
+            e.Property(x => x.Rule).HasMaxLength(40);
+            e.Property(x => x.Reason).HasMaxLength(500);
+            e.HasIndex(x => new { x.LeadId, x.At });
+        });
+        b.Entity<LeadTouch>(e =>
+        {
+            e.ToTable("LeadTouches");
+            e.HasKey(x => x.TouchId);
+            e.Property(x => x.TouchId).ValueGeneratedNever();
+            e.Property(x => x.Channel).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Kind).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Detail).HasMaxLength(500);
+            e.Property(x => x.RefType).HasMaxLength(20).IsRequired();
+            e.HasIndex(x => new { x.RefType, x.RefId }).IsUnique();
+            e.HasIndex(x => new { x.LeadId, x.At });
         });
 
         b.Entity<CmsCampaign>(e =>
@@ -708,6 +743,9 @@ public class CmsDbContext : DbContext
             e.Property(x => x.ChatStatus).HasMaxLength(10).IsRequired();
             e.Property(x => x.Stage).HasMaxLength(20);
             e.Property(x => x.NeedsPersonReason).HasMaxLength(200);
+            e.Property(x => x.WhoIs).HasMaxLength(10);
+            e.Property(x => x.WhoIsBy).HasMaxLength(200);
+            e.Property(x => x.WhoIsSuggested).HasMaxLength(10);
         });
         b.Entity<WaMessage>(e =>
         {
@@ -873,6 +911,9 @@ public class CmsDbContext : DbContext
             e.Property(x => x.Username).HasMaxLength(100);
             e.Property(x => x.LastMessagePreview).HasMaxLength(200);
             e.Property(x => x.ChatStatus).HasMaxLength(10);
+            e.Property(x => x.WhoIs).HasMaxLength(10);
+            e.Property(x => x.WhoIsBy).HasMaxLength(200);
+            e.Property(x => x.WhoIsSuggested).HasMaxLength(10);
             e.HasIndex(x => new { x.AccountId, x.Channel, x.ExternalId }).IsUnique();
         });
         b.Entity<SocialMessage>(e =>

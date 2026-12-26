@@ -41,7 +41,7 @@ public class SocialInboxService : ISocialInboxService
         WindowClosesAt = c.LastInboundAt is { } t && now - t < Window ? t + Window : null,
         HumanAgentUntil = c.LastInboundAt is { } h && now - h < HumanAgent ? h + HumanAgent : null,
         LeadId = c.LeadId, Stage = c.Stage, NeedsPerson = c.NeedsPerson, NeedsPersonReason = c.NeedsPerson ? c.NeedsPersonReason : null,
-        NeedsPersonUrgent = c.NeedsPerson && c.NeedsPersonUrgent,
+        NeedsPersonUrgent = c.NeedsPerson && c.NeedsPersonUrgent, WhoIs = c.WhoIs, WhoIsBy = c.WhoIsBy, WhoIsSuggested = c.WhoIsSuggested,
     };
 
     internal static SocialConversationDto Conversation(SocialComment c, IReadOnlyDictionary<Guid, string> names, Guid? leadId) => new()

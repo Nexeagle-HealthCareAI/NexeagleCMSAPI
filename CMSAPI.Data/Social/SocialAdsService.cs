@@ -1,3 +1,4 @@
+using CMSAPI.Application.Services;
 using CMSAPI.Application.Interfaces;
 using CMSAPI.Application.Models;
 using Microsoft.EntityFrameworkCore;
@@ -34,7 +35,7 @@ public class SocialAdsService : ISocialAdsService
             .GroupBy(s => 1).Select(g => new { Spend = g.Sum(x => x.Spend), Leads = g.Sum(x => x.Leads) }).FirstOrDefaultAsync();
 
         var formLeads = _db.SocialLeads.Where(l => l.AccountId == q.AccountId && l.Source == "form" && l.ReceivedAt >= from && l.ReceivedAt < to.AddDays(1)).Select(l => l.LeadId);
-        var customers = await _db.CmsSalesLeads.CountAsync(l => formLeads.Contains(l.LeadId) && !l.IsDeleted && l.Stage == "Closed Won");
+        var customers = await _db.CmsSalesLeads.CountAsync(l => formLeads.Contains(l.LeadId) && !l.IsDeleted && LeadStages.WonStages.Contains(l.Stage));
 
         var spend = campaigns.Sum(c => c.Spend);
         var leads = campaigns.Sum(c => c.Leads);

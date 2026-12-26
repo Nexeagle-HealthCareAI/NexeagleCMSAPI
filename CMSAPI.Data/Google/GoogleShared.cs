@@ -1,3 +1,4 @@
+using CMSAPI.Application.Services;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -143,17 +144,13 @@ public static class GoogleShared
         },
     };
 
-    /// <summary>CRM stages in order; "reached" a stage means being at it or further (Closed Lost is not).</summary>
-    public static readonly string[] Stages = { "New", "Contacted", "Demo Scheduled", "Demo Done", "Negotiation", "Closed Won" };
+    /// <summary>CRM stages in order (the lead funnel, script 68); "reached" a stage means being at it or further (Lost is not).</summary>
+    public static readonly string[] Stages = LeadStages.Funnel;
 
-    public static bool Reached(string? current, string stage)
-    {
-        var c = Array.IndexOf(Stages, current ?? string.Empty);
-        var s = Array.IndexOf(Stages, stage);
-        return c >= 0 && s >= 0 && c >= s;
-    }
+    public static bool Reached(string? current, string stage) => LeadStages.Index(stage) >= 0 && LeadStages.Reached(current, stage);
 
-    public static readonly string[] DemoStages = { "Demo Done", "Negotiation", "Closed Won" };
+    /// <summary>Had the demo: Demo done or later.</summary>
+    public static readonly string[] DemoStages = { LeadStages.DemoDone, LeadStages.Onboarding, LeadStages.Live, LeadStages.Paying };
 
     /// <summary>"AW-123456789" and "G-ABC123" style ids: letters, digits and one dash.</summary>
     public static bool ValidTagId(string? id, string prefix) =>

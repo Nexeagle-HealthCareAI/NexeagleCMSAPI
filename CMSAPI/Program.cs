@@ -290,6 +290,10 @@ builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Appli
 builder.Services.AddScoped<IChangeLog, CMSAPI.Data.Website.ChangeLogService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.ChangeTools>();
 builder.Services.AddHostedService<CMSAPI.Services.SiteChangeWorker>();
+// Marketing → Leads: the lead funnel for hospitals and doctors (script 68).
+builder.Services.AddScoped<ILeadFunnelService, CMSAPI.Data.Marketing.LeadFunnelService>();
+builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.LeadTools>();
+builder.Services.AddHostedService<CMSAPI.Services.LeadFunnelWorker>();
 // Manage Website → Facts: the same facts on every page and listing (script 67).
 builder.Services.AddScoped<IFactsService, CMSAPI.Data.Website.FactsService>();
 builder.Services.AddScoped<CMSAPI.Application.Services.ICmsToolSet, CMSAPI.Application.Services.FactTools>();

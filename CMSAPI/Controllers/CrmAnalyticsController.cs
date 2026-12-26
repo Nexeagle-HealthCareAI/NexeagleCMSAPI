@@ -1,3 +1,4 @@
+using CMSAPI.Application.Services;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -38,11 +39,11 @@ public class CrmAnalyticsController : ControllerBase
             .CountAsync(ct);
 
         var totalCustomers = await _db.CmsSalesLeads
-            .Where(l => !l.IsDeleted && l.Stage == "Closed Won")
+            .Where(l => !l.IsDeleted && LeadStages.WonStages.Contains(l.Stage))
             .CountAsync(ct);
 
         var totalRevenue = await _db.CmsSalesLeads
-            .Where(l => !l.IsDeleted && l.Stage == "Closed Won")
+            .Where(l => !l.IsDeleted && LeadStages.WonStages.Contains(l.Stage))
             .SumAsync(l => l.DealValue, ct);
 
         var dto = new FinancialAttributionDto

@@ -87,6 +87,10 @@ internal static class WaShared
         dto.NeedsPerson = c.NeedsPerson;
         dto.NeedsPersonReason = c.NeedsPerson ? c.NeedsPersonReason : null;
         dto.NeedsPersonUrgent = c.NeedsPerson && c.NeedsPersonUrgent;
+        dto.LeadId = c.LeadId;
+        dto.WhoIs = c.WhoIs;
+        dto.WhoIsBy = c.WhoIsBy;
+        dto.WhoIsSuggested = c.WhoIsSuggested;
         return dto;
     }
 

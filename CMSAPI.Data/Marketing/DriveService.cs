@@ -49,8 +49,8 @@ public class DriveService : IDriveService
     private static string StageOf(JoinRow r) =>
         DriveRules.IsLive(r.Lead?.Stage) ? "Live"
         : DriveRules.IsDemo(r.Lead?.Stage) ? "Demo"
-        : r.Lead?.Stage == "Closed Lost" ? "Lost"
-        : r.Contact is { NeedsPerson: true } || (r.Contact?.Stage == "New" && r.Lead?.Stage is null or "New") ? "Waiting"
+        : LeadStages.IsLost(r.Lead?.Stage) ? "Lost"
+        : r.Contact is { NeedsPerson: true } || (r.Contact?.Stage == "New" && (r.Lead?.Stage == null || LeadStages.Normalize(r.Lead.Stage) == LeadStages.Enquiry)) ? "Waiting"
         : "Talking";
 
     public async Task<DriveOverviewDto> OverviewAsync(CancellationToken ct = default)

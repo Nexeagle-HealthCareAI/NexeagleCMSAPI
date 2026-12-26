@@ -45,11 +45,16 @@ public class WaChatDto
     public bool NeedsPerson { get; set; }
     public string? NeedsPersonReason { get; set; }
     public bool NeedsPersonUrgent { get; set; }
+    public Guid? LeadId { get; set; }
+    /// <summary>Lead funnel (68): who is writing: patient, hospital (a hospital or doctor) or other; null when nobody has said.</summary>
+    public string? WhoIs { get; set; }
+    public string? WhoIsBy { get; set; }
+    /// <summary>The CMS's guess from the first messages: hospital, patient, or none.</summary>
+    public string? WhoIsSuggested { get; set; }
 }
 
 public class WaContactDto : WaChatDto
 {
-    public Guid? LeadId { get; set; }
     public string? OptInSource { get; set; }
     public string? OptInBy { get; set; }
     public DateTime? OptInAt { get; set; }

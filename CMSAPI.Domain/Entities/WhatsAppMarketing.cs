@@ -38,6 +38,12 @@ public class WaContact
     public bool NeedsPersonUrgent { get; set; }
     public DateTime? NeedsPersonAt { get; set; }
     public DateTime? FollowUpSentAt { get; set; }
+    // Lead funnel (68): who is writing. patient, hospital (a hospital or doctor) or other; only hospital chats become leads.
+    public string? WhoIs { get; set; }
+    public string? WhoIsBy { get; set; }
+    public DateTime? WhoIsAt { get; set; }
+    /// <summary>What the CMS guessed from the first messages (LeadRules.SuggestWho); a person confirms it.</summary>
+    public string? WhoIsSuggested { get; set; }
 }
 
 public class WaMessage
@@ -69,6 +75,8 @@ public class WaMessage
     public bool IsAuto { get; set; }
     /// <summary>When the auto-replies looked at this incoming message.</summary>
     public DateTime? AutoCheckedAt { get; set; }
+    /// <summary>Meta's referral on a message that came from a click-to-WhatsApp ad or post (68): ad id, headline, click id.</summary>
+    public string? ReferralJson { get; set; }
 }
 
 public class WaNote

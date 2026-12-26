@@ -56,7 +56,8 @@ public class SalesLeadService : ISalesLeadService
             City           = req.City,
             State          = req.State,
             Source         = req.Source,
-            Stage          = req.Stage,
+            Stage          = LeadStages.Normalize(req.Stage) ?? LeadStages.Enquiry,
+            StageAt        = DateTime.UtcNow,
             Priority       = req.Priority,
             Notes          = req.Notes,
             LeadNumber     = req.LeadNumber,
@@ -93,7 +94,14 @@ public class SalesLeadService : ISalesLeadService
         if (req.City         != null) lead.City         = req.City;
         if (req.State        != null) lead.State        = req.State;
         if (req.Source       != null) lead.Source       = req.Source;
-        if (req.Stage        != null) lead.Stage        = req.Stage;
+        if (req.Stage != null)
+        {
+            // Old names (New, Closed Won …) are stored as the funnel's stages; the move is kept in the stage history by
+            // the lead funnel's background run (LeadFunnelService).
+            var stage = LeadStages.Normalize(req.Stage) ?? req.Stage;
+            if (stage != LeadStages.Normalize(lead.Stage)) lead.StageAt = DateTime.UtcNow;
+            lead.Stage = stage;
+        }
         if (req.Priority     != null) lead.Priority     = req.Priority;
         if (req.Notes        != null) lead.Notes        = req.Notes;
         if (req.FacilityType != null) lead.FacilityType = req.FacilityType;

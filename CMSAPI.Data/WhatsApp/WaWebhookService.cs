@@ -88,6 +88,16 @@ public class WaWebhookService : IWaWebhookService
             CreatedAt = at,
         };
         if (m.TryGetProperty("context", out var context)) message.ReplyToWamId = Str(context, "id");
+        // A chat started from a click-to-WhatsApp ad or post carries Meta's referral: kept for the lead funnel (script 68).
+        if (m.TryGetProperty("referral", out var referral) && referral.ValueKind == JsonValueKind.Object)
+        {
+            var keep = new Dictionary<string, string?>
+            {
+                ["source_type"] = Str(referral, "source_type"), ["source_id"] = Str(referral, "source_id"), ["source_url"] = Str(referral, "source_url"),
+                ["headline"] = Str(referral, "headline"), ["ctwa_clid"] = Str(referral, "ctwa_clid"),
+            }.Where(kv => !string.IsNullOrWhiteSpace(kv.Value)).ToDictionary(kv => kv.Key, kv => kv.Value!.Length > 300 ? kv.Value[..300] : kv.Value);
+            if (keep.Count > 0) message.ReferralJson = JsonSerializer.Serialize(keep);
+        }
 
         string? stopText = null;
         switch (type)

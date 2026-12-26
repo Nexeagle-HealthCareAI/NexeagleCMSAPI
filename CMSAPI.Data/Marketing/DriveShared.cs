@@ -33,7 +33,7 @@ public static class DriveShared
             {
                 LeadId = Guid.NewGuid(), LeadNumber = $"LEAD-{now:MMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
                 ContactName = name, HospitalName = name ?? "Doctor (WhatsApp)", Mobile = "+" + contact.Phone, Source = "WhatsApp",
-                FacilityType = "CLINIC", Stage = "New", Priority = "High",
+                FacilityType = "CLINIC", Kind = "doctor", Products = "Doctor Dekho", Stage = LeadStages.Enquiry, StageAt = now, Priority = "High",
                 UtmSource = platform, UtmMedium = "social", UtmCampaign = DriveRules.Campaign, UtmAdId = code,
                 Notes = $"1,000-doctor drive: wrote \"{DriveRules.JoinText(code ?? string.Empty).Trim()}\" on WhatsApp ({DriveRules.Label(platform)}).",
                 CreatedAt = now, UpdatedAt = now,
@@ -48,6 +48,9 @@ public static class DriveShared
             lead.UtmAdId ??= code;
             lead.UpdatedAt = now;
         }
+
+        // A doctor joining the drive is a hospital or doctor lead (lead funnel, script 68).
+        if (contact.WhoIs == null) { contact.WhoIs = "hospital"; contact.WhoIsBy = "CMS (1,000-doctor drive)"; contact.WhoIsAt = now; }
 
         var tags = (contact.Tags ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         if (!tags.Contains("doctor-drive")) { tags.Add("doctor-drive"); contact.Tags = string.Join(",", tags); }

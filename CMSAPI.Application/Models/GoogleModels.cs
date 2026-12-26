@@ -40,7 +40,7 @@ public class GoogleAccountCreate
 
 public class GoogleOutcome
 {
-    /// <summary>CRM stage: "Contacted", "Demo Scheduled", "Demo Done", "Negotiation", "Closed Won".</summary>
+    /// <summary>CRM stage (LeadStages): "Talking", "Demo booked", "Demo done", "Onboarding", "Live", "Paying".</summary>
     public string Stage { get; set; } = string.Empty;
     /// <summary>A Google Ads conversion action of type "import from clicks" (UPLOAD_CLICKS).</summary>
     public string ConversionActionId { get; set; } = string.Empty;
@@ -333,7 +333,7 @@ public class GoogleLeadDto
     public string? Stage { get; set; }
     public string? Owner { get; set; }
     public bool InCrm { get; set; }
-    /// <summary>The latest result sent to Google for this lead, e.g. "Demo Done".</summary>
+    /// <summary>The latest result sent to Google for this lead, e.g. "Demo done".</summary>
     public string? SentStage { get; set; }
     public DateTime? SentAt { get; set; }
     public string? SendError { get; set; }
