@@ -31,6 +31,7 @@ public class MetaOutcomesTests
             return Task.FromResult(new MetaSendResult(events.Count, "trace-ok"));
         }
         public Task<string> WhatsAppDatasetAsync(string v, string waba, string token, CancellationToken ct = default) => Task.FromResult("555000111");
+        public Task<string> DatasetAsync(string v, string owner, string token, CancellationToken ct = default) => Task.FromResult("ds-" + owner);
         public IEnumerable<JsonNode> All => Calls.SelectMany(c => c.Events.Select(e => e!));
     }
 
@@ -186,6 +187,37 @@ public class MetaOutcomesTests
         Assert.Contains("NexEagle", (await svc.StatusAsync()).LastError);
         Assert.Equal(new[] { "NexEagle" }, (await svc.StatusAsync()).FormAccounts.ToArray());   // Doctor Dekho is never a form source here
         Assert.Equal(1, (await svc.StatusAsync()).FormLeads);
+    }
+
+    [Fact]
+    public async Task Chat_leads_need_a_dataset_and_a_readable_token_and_patients_are_left_out()
+    {
+        var (db, meta, svc) = World();
+        var acct = new SocialAccount { AccountId = Guid.NewGuid(), Name = "NexEagle", PageId = "pg1", IgUserId = "ig1", TokenEnc = "x", IsActive = true, CreatedAt = _now, UpdatedAt = _now };
+        db.SocialAccounts.Add(acct);
+        var l = Lead(db, 2, (LeadStages.Talking, 1));
+        db.SocialContacts.Add(new SocialContact { ContactId = Guid.NewGuid(), AccountId = acct.AccountId, Channel = "instagram", ExternalId = "igsid-1", LeadId = l.LeadId, WhoIs = "hospital", CreatedAt = _now });
+        var p = Lead(db, 2);
+        db.SocialContacts.Add(new SocialContact { ContactId = Guid.NewGuid(), AccountId = acct.AccountId, Channel = "messenger", ExternalId = "psid-9", LeadId = p.LeadId, WhoIs = "patient", CreatedAt = _now });
+        await db.SaveChangesAsync();
+
+        Assert.False((await svc.SaveAsync(Sana, new MetaResultsSave { ChatsOn = true })).Ok);
+        // No token can be read here (no secret box in the test), so finding the datasets says so.
+        var find = await svc.ChatDatasetsAsync(Sana);
+        Assert.False(find.Ok);
+        Assert.Contains("token cannot be read", find.Message);
+
+        var settings = db.MetaResultSettings.Local.FirstOrDefault() ?? db.MetaResultSettings.Add(new MetaResultSettings { SettingsId = 1, UpdatedAt = _now }).Entity;
+        settings.ChatDatasetsJson = "{\"ig:ig1\":\"ds-ig1\",\"page:pg1\":\"ds-pg1\"}";
+        await db.SaveChangesAsync();
+        Assert.True((await svc.SaveAsync(Sana, new MetaResultsSave { ChatsOn = true })).Ok);
+        var status = await svc.StatusAsync();
+        Assert.Equal(1, status.ChatLeads);                                             // the patient's chat is not counted
+        Assert.Equal(new[] { "ds-pg1", "ds-ig1" }, status.ChatDatasets.Select(d => d.DatasetId).ToArray());
+        var r = await svc.SendDueAsync();
+        Assert.Equal(0, r.Sent);
+        Assert.Contains("NexEagle", (await svc.StatusAsync()).LastError);
+        Assert.Empty(meta.Calls);
     }
 
     [Fact]

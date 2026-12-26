@@ -10,6 +10,8 @@ public interface IMetaConversions
     Task<MetaSendResult> SendAsync(string graphVersion, string datasetId, string token, JsonArray events, CancellationToken ct = default);
     /// <summary>The dataset of a WhatsApp Business Account: made if there is none (POST /{waba-id}/dataset).</summary>
     Task<string> WhatsAppDatasetAsync(string graphVersion, string wabaId, string token, CancellationToken ct = default);
+    /// <summary>The dataset of a Facebook Page or an Instagram account: made if there is none (POST /{id}/dataset).</summary>
+    Task<string> DatasetAsync(string graphVersion, string ownerId, string token, CancellationToken ct = default);
 }
 
 public sealed record MetaSendResult(int Received, string? TraceId);
@@ -30,4 +32,6 @@ public interface IMetaOutcomes
     Task<WorkResult<MetaResultsDto>> SaveAsync(LeadActor actor, MetaResultsSave save, CancellationToken ct = default);
     /// <summary>Finds (or makes) the WhatsApp Business Account's dataset and keeps its id.</summary>
     Task<WorkResult<MetaResultsDto>> WhatsAppDatasetAsync(LeadActor actor, CancellationToken ct = default);
+    /// <summary>Finds (or makes) the dataset of each NexEagle Facebook Page and Instagram account.</summary>
+    Task<WorkResult<MetaResultsDto>> ChatDatasetsAsync(LeadActor actor, CancellationToken ct = default);
 }

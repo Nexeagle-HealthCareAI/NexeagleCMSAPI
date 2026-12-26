@@ -53,8 +53,8 @@ public class LeadTools : ICmsToolSet
                 ("from", S("First day, yyyy-MM-dd (India). Default: 6 days before to."), false), ("to", S("Last day, yyyy-MM-dd. Default: today."), false),
                 ("channel", S("Only this channel or area, e.g. whatsapp, instagram, whatsapp.ad."), false),
                 ("topic", E("Only this topic, with up to 30 examples.", LeadAskedRules.Topics.Select(t => t.Key).ToArray()), false)),
-            Tool("lead_ads_results", "Lead results sent back to ads", "Whether hospital and doctor lead results go back to Meta (click-to-WhatsApp ads and " +
-                "Facebook/Instagram lead forms), what was sent, skipped or failed in the last 30 days by stage, and the errors. Google's own results upload is in " +
+            Tool("lead_ads_results", "Lead results sent back to ads", "Whether hospital and doctor lead results go back to Meta (click-to-WhatsApp ads, ads that open a Messenger or " +
+                "Instagram chat, and Facebook/Instagram lead forms), what was sent, skipped or failed in the last 30 days by stage, and the errors. Google's own results upload is in " +
                 "Google → Setup. Read only: switching it on or off is done by a person in Leads → Channels.", true),
             Tool("leads_board", "Open leads and Today", "Open leads by stage (who, where from, days in stage, next step, owner, gone quiet, waiting for a reply) and the Today items: " +
                 "messages waiting over 15 minutes for the team, demos today and tomorrow, demos to confirm, gone quiet, payments to approve.", true,
@@ -156,6 +156,8 @@ public class LeadTools : ICmsToolSet
                     sb.AppendLine($"Meta, click-to-WhatsApp ads: {(m.WhatsAppOn ? "on" : "off")} (dataset {m.WaDatasetId ?? "not found yet"}; {m.WhatsAppLeads} leads with Meta's click id). " +
                                   "Enquiry is sent as LeadSubmitted, Demo booked as QualifiedLead, Paying as Purchase with the deal value.");
                     sb.AppendLine($"Meta, lead forms: {(m.FormsOn ? "on" : "off")} (CRM dataset {m.CrmDatasetId ?? "not entered"}; {m.FormLeads} form leads; accounts {string.Join(", ", m.FormAccounts)}). Every stage is sent under its own name.");
+                    sb.AppendLine($"Meta, ads that open a Messenger or Instagram chat: {(m.ChatsOn ? "on" : "off")} ({m.ChatLeads} leads with such a chat; datasets: " +
+                                  string.Join(", ", m.ChatDatasets.Select(d => $"{d.Account} {d.Channel} {d.DatasetId ?? "not found"}")) + "). Same three events as WhatsApp.");
                     if (m.LastSentAt != null) sb.AppendLine($"Last sent {Ist(m.LastSentAt.Value)}.");
                     if (m.LastError != null) sb.AppendLine($"Last error ({(m.LastErrorAt is { } e ? Ist(e) : "")}): {m.LastError}");
                     sb.AppendLine("Last 30 days (sent / failed / too old):");
