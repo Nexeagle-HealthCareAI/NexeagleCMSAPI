@@ -15,14 +15,16 @@ namespace CMSAPI.Application.Services;
 /// </summary>
 public class LeadTools : ICmsToolSet
 {
-    private static readonly HashSet<string> Names = new() { "lead", "lead_stage", "lead_next", "lead_link", "lead_who", "lead_log", "lead_funnel", "lead_channels", "leads_board", "lead_asked" };
+    private static readonly HashSet<string> Names = new() { "lead", "lead_stage", "lead_next", "lead_link", "lead_who", "lead_log", "lead_funnel", "lead_channels", "leads_board", "lead_asked", "lead_ads_results" };
     private readonly ILeadFunnelService _funnel;
     private readonly ILeadReports _reports;
+    private readonly IMetaOutcomes? _meta;
 
-    public LeadTools(ILeadFunnelService funnel, ILeadReports reports)
+    public LeadTools(ILeadFunnelService funnel, ILeadReports reports, IMetaOutcomes? meta = null)
     {
         _funnel = funnel;
         _reports = reports;
+        _meta = meta;
     }
 
     public bool Handles(string name) => Names.Contains(name);
@@ -51,6 +53,9 @@ public class LeadTools : ICmsToolSet
                 ("from", S("First day, yyyy-MM-dd (India). Default: 6 days before to."), false), ("to", S("Last day, yyyy-MM-dd. Default: today."), false),
                 ("channel", S("Only this channel or area, e.g. whatsapp, instagram, whatsapp.ad."), false),
                 ("topic", E("Only this topic, with up to 30 examples.", LeadAskedRules.Topics.Select(t => t.Key).ToArray()), false)),
+            Tool("lead_ads_results", "Lead results sent back to ads", "Whether hospital and doctor lead results go back to Meta (click-to-WhatsApp ads and " +
+                "Facebook/Instagram lead forms), what was sent, skipped or failed in the last 30 days by stage, and the errors. Google's own results upload is in " +
+                "Google → Setup. Read only: switching it on or off is done by a person in Leads → Channels.", true),
             Tool("leads_board", "Open leads and Today", "Open leads by stage (who, where from, days in stage, next step, owner, gone quiet, waiting for a reply) and the Today items: " +
                 "messages waiting over 15 minutes for the team, demos today and tomorrow, demos to confirm, gone quiet, payments to approve.", true,
                 ("search", S("Name, phone or town."), false), ("owner", S("me, none, or a user id."), false), ("needs_reply", B("Only leads waiting for a reply."), false),
@@ -142,6 +147,21 @@ public class LeadTools : ICmsToolSet
                     DateOnly? D(string n) => Str(args, n) is { } v ? (DateOnly.TryParse(v, CultureInfo.InvariantCulture, out var d) ? d : throw new InputException($"{n} is a date like 2027-01-05.")) : null;
                     var a = await _reports.AskedAsync(new LeadAskedQuery { From = D("from"), To = D("to"), Channel = Str(args, "channel"), Topic = Str(args, "topic") });
                     return BoardToolResult.Ok(AskedText(a));
+                }
+                case "lead_ads_results":
+                {
+                    if (_meta == null) return BoardToolResult.Fail("Results back to Meta are not set up on this server.");
+                    var m = await _meta.StatusAsync();
+                    var sb = new StringBuilder();
+                    sb.AppendLine($"Meta, click-to-WhatsApp ads: {(m.WhatsAppOn ? "on" : "off")} (dataset {m.WaDatasetId ?? "not found yet"}; {m.WhatsAppLeads} leads with Meta's click id). " +
+                                  "Enquiry is sent as LeadSubmitted, Demo booked as QualifiedLead, Paying as Purchase with the deal value.");
+                    sb.AppendLine($"Meta, lead forms: {(m.FormsOn ? "on" : "off")} (CRM dataset {m.CrmDatasetId ?? "not entered"}; {m.FormLeads} form leads; accounts {string.Join(", ", m.FormAccounts)}). Every stage is sent under its own name.");
+                    if (m.LastSentAt != null) sb.AppendLine($"Last sent {Ist(m.LastSentAt.Value)}.");
+                    if (m.LastError != null) sb.AppendLine($"Last error ({(m.LastErrorAt is { } e ? Ist(e) : "")}): {m.LastError}");
+                    sb.AppendLine("Last 30 days (sent / failed / too old):");
+                    foreach (var r in m.Rows) sb.AppendLine($"- {r.Path} · {r.Stage} as {r.EventName}: {r.Sent} / {r.Failed} / {r.Skipped}");
+                    foreach (var r in m.Errors.Take(5)) sb.AppendLine($"  failed: {r.Lead} [{r.LeadId}] {r.Stage}: {r.Error}");
+                    return BoardToolResult.Ok(sb.ToString());
                 }
                 case "leads_board":
                 {

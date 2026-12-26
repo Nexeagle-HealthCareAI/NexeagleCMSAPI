@@ -356,3 +356,63 @@ public sealed class LeadAskedDto
     public int Leads { get; set; }
     public List<LeadAskedTopic> Topics { get; set; } = new();
 }
+
+// ── Results back to Meta (phase 4) ──────────────────────────────────────────
+
+public sealed class MetaOutcomeRun
+{
+    public int Sent { get; set; }
+    public int Failed { get; set; }
+    public int Skipped { get; set; }
+}
+
+public sealed class MetaResultRow
+{
+    public string Path { get; set; } = string.Empty;
+    public string Stage { get; set; } = string.Empty;
+    public string EventName { get; set; } = string.Empty;
+    public int Sent { get; set; }
+    public int Failed { get; set; }
+    public int Skipped { get; set; }
+}
+
+public sealed class MetaResultError
+{
+    public Guid LeadId { get; set; }
+    public string Lead { get; set; } = string.Empty;
+    public string Path { get; set; } = string.Empty;
+    public string Stage { get; set; } = string.Empty;
+    public string Error { get; set; } = string.Empty;
+    public DateTime At { get; set; }
+}
+
+public sealed class MetaResultsDto
+{
+    public bool WhatsAppOn { get; set; }
+    public bool FormsOn { get; set; }
+    public string? WaDatasetId { get; set; }
+    public string? CrmDatasetId { get; set; }
+    /// <summary>WhatsApp → Setup has the account id and token.</summary>
+    public bool WhatsAppConnected { get; set; }
+    /// <summary>Facebook and Instagram accounts that can send form results (not Doctor Dekho's).</summary>
+    public List<string> FormAccounts { get; set; } = new();
+    public DateTime? LastSentAt { get; set; }
+    public string? LastError { get; set; }
+    public DateTime? LastErrorAt { get; set; }
+    /// <summary>Leads that came from a click-to-WhatsApp ad (with Meta's click id) and from Meta lead forms.</summary>
+    public int WhatsAppLeads { get; set; }
+    public int FormLeads { get; set; }
+    /// <summary>The last 30 days, by path and stage.</summary>
+    public List<MetaResultRow> Rows { get; set; } = new();
+    public List<MetaResultError> Errors { get; set; } = new();
+    /// <summary>What each stage is sent as, by path.</summary>
+    public Dictionary<string, Dictionary<string, string>> EventNames { get; set; } = new();
+}
+
+public sealed class MetaResultsSave
+{
+    public bool? WhatsAppOn { get; set; }
+    public bool? FormsOn { get; set; }
+    /// <summary>The CRM dataset id from Meta Events Manager; empty clears it.</summary>
+    public string? CrmDatasetId { get; set; }
+}

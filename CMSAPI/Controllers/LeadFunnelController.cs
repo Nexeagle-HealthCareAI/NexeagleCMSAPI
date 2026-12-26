@@ -21,11 +21,13 @@ public class LeadFunnelController : ControllerBase
 {
     private readonly ILeadFunnelService _funnel;
     private readonly ILeadReports _reports;
+    private readonly IMetaOutcomes _metaResults;
 
-    public LeadFunnelController(ILeadFunnelService funnel, ILeadReports reports)
+    public LeadFunnelController(ILeadFunnelService funnel, ILeadReports reports, IMetaOutcomes metaResults)
     {
         _funnel = funnel;
         _reports = reports;
+        _metaResults = metaResults;
     }
 
     private Guid? Me => Guid.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
@@ -74,6 +76,18 @@ public class LeadFunnelController : ControllerBase
     [HttpGet("asked")]
     public async Task<IActionResult> Asked([FromQuery] LeadAskedQuery q, CancellationToken ct) =>
         Ok(new { success = true, data = await _reports.AskedAsync(q, ct), topics = LeadAskedRules.Topics.Select(t => new { key = t.Key, label = t.Label }) });
+
+    /// <summary>Lead results back to Meta: the switches, the datasets, what was sent in the last 30 days, errors.</summary>
+    [HttpGet("meta-results")]
+    public async Task<IActionResult> MetaResults(CancellationToken ct) =>
+        Ok(new { success = true, data = await _metaResults.StatusAsync(ct), canEdit = Actor.CanEdit });
+
+    [HttpPut("meta-results")]
+    public async Task<IActionResult> SaveMetaResults([FromBody] MetaResultsSave b, CancellationToken ct) => Reply(await _metaResults.SaveAsync(Actor, b, ct));
+
+    /// <summary>Finds (or makes) the WhatsApp Business Account's dataset on Meta.</summary>
+    [HttpPost("meta-results/whatsapp-dataset")]
+    public async Task<IActionResult> WhatsAppDataset(CancellationToken ct) => Reply(await _metaResults.WhatsAppDatasetAsync(Actor, ct));
 
     [HttpGet("today")]
     public async Task<IActionResult> Today(CancellationToken ct) => Ok(new { success = true, data = await _reports.TodayAsync(Me, ct) });

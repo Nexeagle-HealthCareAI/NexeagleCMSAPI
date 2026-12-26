@@ -51,6 +51,8 @@ public class CmsDbContext : DbContext
     public DbSet<LeadStageEvent> LeadStageEvents => Set<LeadStageEvent>();
     public DbSet<LeadTouch> LeadTouches => Set<LeadTouch>();
     public DbSet<LeadAsked> LeadAsked => Set<LeadAsked>();
+    public DbSet<MetaResultSettings> MetaResultSettings => Set<MetaResultSettings>();
+    public DbSet<MetaConversionUpload> MetaConversionUploads => Set<MetaConversionUpload>();
     public DbSet<CmsCampaign> CmsCampaigns => Set<CmsCampaign>();
     public DbSet<CmsSocialPost> CmsSocialPosts => Set<CmsSocialPost>();
     public DbSet<CmsWhatsappTemplate> CmsWhatsappTemplates => Set<CmsWhatsappTemplate>();
@@ -710,6 +712,30 @@ public class CmsDbContext : DbContext
             e.Property(x => x.RefType).HasMaxLength(20).IsRequired();
             e.HasIndex(x => new { x.RefType, x.RefId, x.Topic }).IsUnique();
             e.HasIndex(x => x.At);
+        });
+
+        b.Entity<MetaResultSettings>(e =>
+        {
+            e.ToTable("MetaResultSettings");
+            e.HasKey(x => x.SettingsId);
+            e.Property(x => x.SettingsId).ValueGeneratedNever();
+            e.Property(x => x.WaDatasetId).HasMaxLength(40);
+            e.Property(x => x.CrmDatasetId).HasMaxLength(40);
+            e.Property(x => x.LastError).HasMaxLength(1000);
+        });
+
+        b.Entity<MetaConversionUpload>(e =>
+        {
+            e.ToTable("MetaConversionUploads");
+            e.HasKey(x => x.UploadId);
+            e.Property(x => x.UploadId).ValueGeneratedNever();
+            e.Property(x => x.Path).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Stage).HasMaxLength(30).IsRequired();
+            e.Property(x => x.EventName).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Error).HasMaxLength(1000);
+            e.Property(x => x.TraceId).HasMaxLength(100);
+            e.HasIndex(x => new { x.LeadId, x.Path, x.Stage }).IsUnique();
         });
         b.Entity<LeadTouch>(e =>
         {
