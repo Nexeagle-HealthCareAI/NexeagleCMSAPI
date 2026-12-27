@@ -103,7 +103,7 @@ public static class LeadRules
     // ── Who is writing ──────────────────────────────────────────────────────
 
     private static readonly Regex HospitalWords = new(
-        @"\b(hospital|hospitals|clinic|clinics|nursing\s*home|beds?|bedded|1\s?hms|1\s?rad|hms|software|billing|opd\s*software|demo|subscription|listing|list\s+my|register\s+my|my\s+clinic|my\s+hospital|diagnostic|lab\s+software|pathology|radiology|pacs|abdm|abha|nabh|reception|front\s*desk|join)\b" +
+        @"\b(hospital|hospitals|clinic|clinics|nursing\s*home|beds?|bedded|1\s?hms|1\s?rad|hms|software|billing|opd\s*software|demo|subscription|listing|list\s+my|register\s+my|my\s+clinic|my\s+hospital|diagnostic|lab\s+software|pathology|radiology|pacs|abdm|abha|nabh|reception|front\s*desk|join|nexmarket|crm|marketing\s+software|more\s+patients)\b" +
         @"|अस्पताल|क्लिनिक|नर्सिंग|सॉफ्टवेयर|बेड",
         RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
@@ -138,7 +138,7 @@ public static class LeadRules
     };
 
     public static readonly string[] Kinds = { "hospital", "clinic", "diagnostic", "doctor" };
-    public static readonly string[] ProductNames = { "1HMS", "1Rad", "Doctor Dekho" };
+    public static readonly string[] ProductNames = { "1HMS", "1Rad", "Doctor Dekho", "NexMarket" };
 
     /// <summary>The last 10 digits of a phone number, for matching one person across channels.</summary>
     public static string? PhoneKey(string? phone)

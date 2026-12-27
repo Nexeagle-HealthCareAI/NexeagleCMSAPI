@@ -160,6 +160,9 @@ public static class RecordQualityRules
         return f;
     }
 
+    /// <summary>Both rows name the same clinic or hospital.</summary>
+    public static bool SameClinic(DoctorRecordRowDto a, DoctorRecordRowDto b) => NameKey(a.Clinic) is { Length: > 2 } c && c == NameKey(b.Clinic);
+
     public static (string, string) PairKey(string a, string b) => string.CompareOrdinal(a, b) <= 0 ? (a, b) : (b, a);
 
     /// <summary>Rows that look like one doctor or hospital: the same phone, or nearly the same name in the same area.</summary>
@@ -179,9 +182,10 @@ public static class RecordQualityRules
             if (list.Count > 3) continue;   // one number on many rows: a shared line, reported on its own
             for (var i = 0; i < list.Count; i++)
                 for (var j = i + 1; j < list.Count; j++)
-                    if (SameName(list[i].Row.Name, list[j].Row.Name) || NameKey(list[i].Row.Clinic) is { Length: > 2 } c && c == NameKey(list[j].Row.Clinic))
+                    if (SameName(list[i].Row.Name, list[j].Row.Name))
                         Add(list[i].Row, list[j].Row, "Same phone and a similar name");
-                    else if (list.Count == 2)
+                    // Different names at the same clinic: doctors who share the clinic's line, not one doctor twice.
+                    else if (list.Count == 2 && !SameClinic(list[i].Row, list[j].Row))
                         Add(list[i].Row, list[j].Row, "Same phone");
         }
         foreach (var g in rows.Where(x => x.Place.Area != null && x.Row.Kind == "Doctor").GroupBy(x => x.Place.Area!.AreaId))

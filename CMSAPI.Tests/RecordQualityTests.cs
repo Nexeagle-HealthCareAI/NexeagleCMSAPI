@@ -91,6 +91,20 @@ public class RecordQualityTests
         Assert.Single(after);
     }
 
+    [Fact]
+    public void Doctors_sharing_their_clinic_line_are_not_duplicates()
+    {
+        var areas = Areas();
+        DoctorRecordRowDto At(string id, string name, string clinic) { var r = Row(id, name, "Purnia", phone: "98765 43210"); r.Clinic = clinic; return r; }
+        var rows = new[] { At("dd:1", "Dr Saurabh Kumar", "Sanjivani Clinic"), At("dd:2", "Dr Payal Anand", "Sanjivani Clinic") }
+            .Select(r => (r, RecordQualityRules.Place(r.Town, r.Pincode, areas))).ToList();
+        Assert.Empty(RecordQualityRules.Duplicates(rows, new HashSet<(string, string)>()));
+
+        var same = new[] { At("dd:1", "Dr Saurabh Kumar", "Sanjivani Clinic"), At("rec:2", "Dr. Saurabh Kumar", "Sanjivani Clinic") }
+            .Select(r => (r, RecordQualityRules.Place(r.Town, r.Pincode, areas))).ToList();
+        Assert.Equal("Same phone and a similar name", Assert.Single(RecordQualityRules.Duplicates(same, new HashSet<(string, string)>())).Why);
+    }
+
     private async Task<(CmsDbContext Db, DoctorRecordsQualityService Svc, WebsiteActor Actor, List<DoctorRecordArea> Areas)> World()
     {
         var db = new CmsDbContext(new DbContextOptionsBuilder<CmsDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);

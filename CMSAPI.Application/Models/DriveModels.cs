@@ -71,6 +71,8 @@ public class DriveOverviewDto
     public List<DriveCountRow> Platforms { get; set; } = new();
     public List<DriveCountRow> States { get; set; } = new();
     public int NoState { get; set; }
+    /// <summary>Joins by the product their lead wants (1HMS, 1Rad, Doctor Dekho, NexMarket); a lead can want several.</summary>
+    public List<DriveCountRow> Products { get; set; } = new();
     public List<DriveJoinDto> Latest { get; set; } = new();
 }
 

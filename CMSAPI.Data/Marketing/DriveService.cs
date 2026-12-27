@@ -82,8 +82,13 @@ public class DriveService : IDriveService
         var states = rows.Where(r => !string.IsNullOrWhiteSpace(r.Lead?.State)).GroupBy(r => r.Lead!.State!.Trim())
             .Select(g => Count(g.Key, g.Key, g)).OrderByDescending(x => x.Joined).ThenBy(x => x.Label).ToList();
 
+        var products = LeadRules.ProductNames
+            .Select(n => Count(n, n, rows.Where(r => LeadProducts(r.Lead?.Products).Contains(n, StringComparer.OrdinalIgnoreCase))))
+            .ToList();
+
         return new DriveOverviewDto
         {
+            Products = products,
             Target = s.Target, StartsOn = s.StartsOn, Joined = rows.Count,
             Demo = rows.Count(r => DriveRules.IsDemo(r.Lead?.Stage)), Live = rows.Count(r => DriveRules.IsLive(r.Lead?.Stage)),
             Waiting = rows.Count(r => StageOf(r) == "Waiting"),
@@ -97,6 +102,9 @@ public class DriveService : IDriveService
             }).ToList(),
         };
     }
+
+    private static string[] LeadProducts(string? csv) =>
+        (csv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     public async Task<List<DriveLinkDto>> LinksAsync(CancellationToken ct = default)
     {
