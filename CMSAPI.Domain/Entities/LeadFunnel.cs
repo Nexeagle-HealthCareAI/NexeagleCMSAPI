@@ -56,6 +56,10 @@ public class MetaResultSettings
     public int SettingsId { get; set; } = 1;
     public bool WhatsAppOn { get; set; }
     public bool FormsOn { get; set; }
+    /// <summary>Ads that open a Messenger or Instagram chat (script 71).</summary>
+    public bool ChatsOn { get; set; }
+    /// <summary>"page:{id}" or "ig:{id}" → dataset id.</summary>
+    public string? ChatDatasetsJson { get; set; }
     public string? WaDatasetId { get; set; }
     public string? CrmDatasetId { get; set; }
     public DateTime? LastSentAt { get; set; }

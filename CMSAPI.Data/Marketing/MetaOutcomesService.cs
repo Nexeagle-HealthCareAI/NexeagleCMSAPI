@@ -24,6 +24,11 @@ namespace CMSAPI.Data.Marketing;
 /// <item>Facebook and Instagram lead forms (Conversion Leads, CRM dataset): every stage a form lead reaches is sent
 /// under its own name with Meta's lead id, hashed phone and email, action_source system_generated and
 /// event_source crm.</item>
+/// <item>Ads that open a Messenger or Instagram chat (Conversions API for business messaging): hospital and doctor leads
+/// with a Messenger or Instagram chat send the same three events as WhatsApp, with the Page and the person's
+/// page-scoped id (page_id, page_scoped_user_id) or the Instagram account and the person's Instagram-scoped id
+/// (ig_account_id, ig_sid), into the dataset of that Page or Instagram account. Meta credits them only when the chat
+/// came from an ad.</item>
 /// </list>
 /// Each lead, path and stage is sent once (Meta does not remove duplicates here). Meta takes events up to 7 days old,
 /// so a stage reached earlier is recorded as skipped. Never sent: names, messages, anything about patients or health.
@@ -141,7 +146,7 @@ public class MetaOutcomesService : IMetaOutcomes
     {
         var run = new MetaOutcomeRun();
         var s = await _db.MetaResultSettings.FirstOrDefaultAsync(x => x.SettingsId == 1, ct);
-        if (s == null || (!s.WhatsAppOn && !s.FormsOn)) return run;
+        if (s == null || (!s.WhatsAppOn && !s.FormsOn && !s.ChatsOn)) return run;
         var since = _now().AddDays(-60);
         string? error = null;
 
@@ -157,6 +162,8 @@ public class MetaOutcomesService : IMetaOutcomes
             if (string.IsNullOrWhiteSpace(s.CrmDatasetId)) error ??= "Lead-form results are on, but no CRM dataset id is entered.";
             else error = await FormsAsync(s, since, run, ct) ?? error;
         }
+
+        if (s.ChatsOn) error = await ChatsAsync(s, since, run, ct) ?? error;
 
         if (run.Sent > 0) s.LastSentAt = _now();
         if (error != null) { s.LastError = LeadRules.Short(error, 1000); s.LastErrorAt = _now(); }
@@ -272,6 +279,67 @@ public class MetaOutcomesService : IMetaOutcomes
         return error;
     }
 
+    internal static Dictionary<string, string> ChatDatasets(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json)) return new();
+        try { return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? new(); }
+        catch (JsonException) { return new(); }
+    }
+
+    private static string? DatasetKey(SocialAccount a, string channel) =>
+        channel == "instagram" ? (a.IgUserId is { } ig ? $"ig:{ig}" : null) : (a.PageId is { } page ? $"page:{page}" : null);
+
+    private async Task<string?> ChatsAsync(MetaResultSettings s, DateTime since, MetaOutcomeRun run, CancellationToken ct)
+    {
+        var datasets = ChatDatasets(s.ChatDatasetsJson);
+        if (datasets.Count == 0) return "Chat results are on, but no Page or Instagram dataset is found yet. Press \"Find the Page and Instagram datasets\".";
+        var accounts = (await _db.SocialAccounts.AsNoTracking().Where(a => a.IsActive).ToListAsync(ct)).Where(a => !IsDoctorDekho(a)).ToDictionary(a => a.AccountId);
+        if (accounts.Count == 0) return null;
+        var accountIds = accounts.Keys.ToList();
+        var contacts = await _db.SocialContacts.AsNoTracking()
+            .Where(c => c.LeadId != null && c.WhoIs != "patient" && accountIds.Contains(c.AccountId) && (c.Channel == "messenger" || c.Channel == "instagram"))
+            .OrderBy(c => c.CreatedAt).Select(c => new { c.LeadId, c.AccountId, c.Channel, c.ExternalId }).ToListAsync(ct);
+        var firstChat = contacts.Where(c => !string.IsNullOrWhiteSpace(c.ExternalId)).GroupBy(c => c.LeadId!.Value).ToDictionary(g => g.Key, g => g.First());
+        if (firstChat.Count == 0) return null;
+        var leadIds = firstChat.Keys.ToList();
+        var leads = await _db.CmsSalesLeads.AsNoTracking().Where(l => leadIds.Contains(l.LeadId) && !l.IsDeleted && l.UpdatedAt >= since).ToListAsync(ct);
+        var reached = await ReachedAsync(leads, ct);
+        var version = _wa?.Current.GraphVersion ?? "v23.0";
+
+        string? error = null;
+        foreach (var group in leads.GroupBy(l => (firstChat[l.LeadId].AccountId, firstChat[l.LeadId].Channel)))
+        {
+            var a = accounts[group.Key.AccountId];
+            var path = group.Key.Channel;
+            var key = DatasetKey(a, path);
+            if (key == null || !datasets.TryGetValue(key, out var dataset)) continue;
+            var token = _keys?.Creds(a)?.Token;
+            if (token == null) { error = $"The token of {a.Name} in Facebook & Instagram → Setup cannot be read; enter it again."; continue; }
+            var earlier = await EarlierAsync(group.Select(l => l.LeadId).ToList(), path, ct);
+            var due = new List<Due>();
+            foreach (var l in group)
+                foreach (var (stage, name) in WhatsAppEvents)
+                {
+                    if (!reached[l.LeadId].TryGetValue(stage, out var at)) continue;
+                    var before = earlier.GetValueOrDefault((l.LeadId, stage));
+                    if (before != null && (before.Status != "failed" || before.Attempts >= MaxAttempts)) continue;
+                    var user = path == "instagram"
+                        ? new JsonObject { ["ig_account_id"] = a.IgUserId, ["ig_sid"] = firstChat[l.LeadId].ExternalId }
+                        : new JsonObject { ["page_id"] = a.PageId, ["page_scoped_user_id"] = firstChat[l.LeadId].ExternalId };
+                    var ev = new JsonObject
+                    {
+                        ["event_name"] = name, ["event_time"] = new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)).ToUnixTimeSeconds(),
+                        ["event_id"] = $"{l.LeadId:N}-{path}-{stage.Replace(' ', '-').ToLowerInvariant()}",
+                        ["action_source"] = "business_messaging", ["messaging_channel"] = path, ["user_data"] = user,
+                    };
+                    if (stage == LeadStages.Paying) ev["custom_data"] = new JsonObject { ["currency"] = "INR", ["value"] = l.DealValue > 0 ? l.DealValue : 0m };
+                    due.Add(new Due { LeadId = l.LeadId, Stage = stage, EventName = name, At = at, Event = ev, Earlier = before });
+                }
+            error = await SendAsync(due, path, version, dataset, token, run, ct) ?? error;
+        }
+        return error;
+    }
+
     private async Task<Dictionary<(Guid, string), MetaConversionUpload>> EarlierAsync(List<Guid> leadIds, string path, CancellationToken ct)
     {
         var all = new List<MetaConversionUpload>();
@@ -350,9 +418,19 @@ public class MetaOutcomesService : IMetaOutcomes
         var accountIds = accounts.Select(a => a.AccountId).ToList();
         var waLeads = await _db.WaContacts.AsNoTracking().Where(c => c.LeadId != null && _db.WaMessages.Any(m => m.ContactId == c.ContactId && m.ReferralJson != null && m.ReferralJson.Contains("ctwa_clid")))
             .Select(c => c.LeadId).Distinct().CountAsync(ct);
+        var chatDatasets = ChatDatasets(s.ChatDatasetsJson);
+        var chatList = new List<MetaChatDataset>();
+        foreach (var a in accounts)
+        {
+            if (a.PageId != null) chatList.Add(new MetaChatDataset { Account = a.Name, Channel = "messenger", OwnerId = a.PageId, DatasetId = chatDatasets.GetValueOrDefault($"page:{a.PageId}") });
+            if (a.IgUserId != null) chatList.Add(new MetaChatDataset { Account = a.Name, Channel = "instagram", OwnerId = a.IgUserId, DatasetId = chatDatasets.GetValueOrDefault($"ig:{a.IgUserId}") });
+        }
+        var chatLeads = await _db.SocialContacts.AsNoTracking()
+            .Where(c => c.LeadId != null && c.WhoIs != "patient" && accountIds.Contains(c.AccountId) && (c.Channel == "messenger" || c.Channel == "instagram"))
+            .Select(c => c.LeadId).Distinct().CountAsync(ct);
         return new MetaResultsDto
         {
-            WhatsAppOn = s.WhatsAppOn, FormsOn = s.FormsOn, WaDatasetId = s.WaDatasetId, CrmDatasetId = s.CrmDatasetId,
+            WhatsAppOn = s.WhatsAppOn, FormsOn = s.FormsOn, ChatsOn = s.ChatsOn, ChatDatasets = chatList, ChatLeads = chatLeads, WaDatasetId = s.WaDatasetId, CrmDatasetId = s.CrmDatasetId,
             WhatsAppConnected = wa?.WabaId != null && wa.AccessToken != null,
             FormAccounts = accounts.Select(a => a.Name).ToList(),
             LastSentAt = s.LastSentAt, LastError = s.LastError, LastErrorAt = s.LastErrorAt,
@@ -367,6 +445,8 @@ public class MetaOutcomesService : IMetaOutcomes
             EventNames = new()
             {
                 ["whatsapp"] = WhatsAppEvents.ToDictionary(kv => kv.Key, kv => kv.Value),
+                ["messenger"] = WhatsAppEvents.ToDictionary(kv => kv.Key, kv => kv.Value),
+                ["instagram"] = WhatsAppEvents.ToDictionary(kv => kv.Key, kv => kv.Value),
                 ["form"] = LeadStages.Funnel.ToDictionary(x => x, x => x),
             },
         };
@@ -386,6 +466,9 @@ public class MetaOutcomesService : IMetaOutcomes
             return WorkResult<MetaResultsDto>.Fail(400, "Find the WhatsApp dataset first, so the CMS knows where to send.");
         if (save.FormsOn == true && s.CrmDatasetId == null)
             return WorkResult<MetaResultsDto>.Fail(400, "Enter the CRM dataset id first.");
+        if (save.ChatsOn == true && ChatDatasets(s.ChatDatasetsJson).Count == 0)
+            return WorkResult<MetaResultsDto>.Fail(400, "Find the Page and Instagram datasets first, so the CMS knows where to send.");
+        if (save.ChatsOn is { } chats) s.ChatsOn = chats;
         if (save.WhatsAppOn is { } w) s.WhatsAppOn = w;
         if (save.FormsOn is { } f) s.FormsOn = f;
         s.UpdatedByUserId = actor.UserId;
@@ -410,5 +493,34 @@ public class MetaOutcomesService : IMetaOutcomes
             return WorkResult<MetaResultsDto>.Success(await StatusAsync(ct), $"WhatsApp dataset {id} found.");
         }
         catch (MetaConversionsException ex) { return WorkResult<MetaResultsDto>.Fail(400, ex.Message); }
+    }
+
+    public async Task<WorkResult<MetaResultsDto>> ChatDatasetsAsync(LeadActor actor, CancellationToken ct = default)
+    {
+        if (!actor.CanEdit) return WorkResult<MetaResultsDto>.Fail(403, "You can't change this (needs marketing.manage).");
+        var accounts = (await _db.SocialAccounts.AsNoTracking().Where(a => a.IsActive).ToListAsync(ct)).Where(a => !IsDoctorDekho(a)).ToList();
+        if (accounts.Count == 0) return WorkResult<MetaResultsDto>.Fail(400, "There is no NexEagle account in Facebook & Instagram → Setup yet.");
+        var s = await SettingsAsync(ct);
+        var found = ChatDatasets(s.ChatDatasetsJson);
+        var problems = new List<string>();
+        var version = _wa?.Current.GraphVersion ?? "v23.0";
+        foreach (var a in accounts)
+        {
+            var token = _keys?.Creds(a)?.Token;
+            if (token == null) { problems.Add($"{a.Name}: the token cannot be read; enter it again in Facebook & Instagram → Setup."); continue; }
+            foreach (var (owner, key, label) in new[] { (a.PageId, a.PageId is { } p ? $"page:{p}" : null, "Facebook Page"), (a.IgUserId, a.IgUserId is { } i ? $"ig:{i}" : null, "Instagram account") })
+            {
+                if (owner == null || key == null) continue;
+                try { found[key] = await _meta.DatasetAsync(version, owner, token, ct); }
+                catch (MetaConversionsException ex) { problems.Add($"{a.Name} {label}: {ex.Message}"); }
+            }
+        }
+        if (found.Count == 0) return WorkResult<MetaResultsDto>.Fail(400, problems.Count > 0 ? string.Join(" ", problems) : "No Facebook Page or Instagram account is set in Facebook & Instagram → Setup.");
+        s.ChatDatasetsJson = JsonSerializer.Serialize(found);
+        s.UpdatedByUserId = actor.UserId;
+        s.UpdatedAt = _now();
+        await _db.SaveChangesAsync(ct);
+        var message = $"{found.Count} dataset{(found.Count == 1 ? "" : "s")} found." + (problems.Count > 0 ? " Not found: " + string.Join(" ", problems) : "");
+        return WorkResult<MetaResultsDto>.Success(await StatusAsync(ct), message);
     }
 }

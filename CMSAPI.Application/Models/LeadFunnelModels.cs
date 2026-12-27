@@ -88,6 +88,8 @@ public sealed class LeadNextRequest
     /// <summary>Who owns the lead; with ClearOwner, nobody.</summary>
     public Guid? OwnerId { get; set; }
     public bool ClearOwner { get; set; }
+    /// <summary>Where the lead first came from, set by a person (a LeadRules.Channels key), for leads the CMS could not place.</summary>
+    public string? Channel { get; set; }
 }
 
 public sealed class LeadLinkRequest
@@ -390,6 +392,11 @@ public sealed class MetaResultsDto
 {
     public bool WhatsAppOn { get; set; }
     public bool FormsOn { get; set; }
+    public bool ChatsOn { get; set; }
+    /// <summary>The Facebook Pages and Instagram accounts and their datasets.</summary>
+    public List<MetaChatDataset> ChatDatasets { get; set; } = new();
+    /// <summary>Hospital and doctor leads with a Messenger or Instagram chat.</summary>
+    public int ChatLeads { get; set; }
     public string? WaDatasetId { get; set; }
     public string? CrmDatasetId { get; set; }
     /// <summary>WhatsApp → Setup has the account id and token.</summary>
@@ -409,8 +416,18 @@ public sealed class MetaResultsDto
     public Dictionary<string, Dictionary<string, string>> EventNames { get; set; } = new();
 }
 
+public sealed class MetaChatDataset
+{
+    public string Account { get; set; } = string.Empty;
+    /// <summary>messenger or instagram.</summary>
+    public string Channel { get; set; } = string.Empty;
+    public string OwnerId { get; set; } = string.Empty;
+    public string? DatasetId { get; set; }
+}
+
 public sealed class MetaResultsSave
 {
+    public bool? ChatsOn { get; set; }
     public bool? WhatsAppOn { get; set; }
     public bool? FormsOn { get; set; }
     /// <summary>The CRM dataset id from Meta Events Manager; empty clears it.</summary>

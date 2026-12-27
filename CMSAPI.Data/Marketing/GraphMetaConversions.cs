@@ -46,7 +46,7 @@ public class GraphMetaConversions : IMetaConversions
             var trace = error?["fbtrace_id"]?.ToString();
             _logger.LogWarning("Meta results: Meta refused {Path}: {Status} code {Code} {Message} (trace {Trace})", new Uri(url).AbsolutePath, (int)response.StatusCode, code, message, trace);
             if (code == 190) message = "The Meta access token is not valid any more. Enter a new one in WhatsApp → Setup or Facebook & Instagram → Setup.";
-            if (code is 10 or 200) message = $"The token is missing a permission Meta needs for this ({message}). For WhatsApp, the app needs whatsapp_business_manage_events.";
+            if (code is 10 or 200) message = $"The token is missing a permission Meta needs for this ({message}). The app needs whatsapp_business_manage_events for WhatsApp, page_events for Messenger and instagram_manage_events for Instagram.";
             throw new MetaConversionsException(message, trace);
         }
     }
@@ -58,9 +58,12 @@ public class GraphMetaConversions : IMetaConversions
         return new MetaSendResult(received, answer["fbtrace_id"]?.ToString());
     }
 
-    public async Task<string> WhatsAppDatasetAsync(string graphVersion, string wabaId, string token, CancellationToken ct = default)
+    public Task<string> WhatsAppDatasetAsync(string graphVersion, string wabaId, string token, CancellationToken ct = default) =>
+        DatasetAsync(graphVersion, wabaId, token, ct);
+
+    public async Task<string> DatasetAsync(string graphVersion, string ownerId, string token, CancellationToken ct = default)
     {
-        var url = $"{Base(graphVersion)}{Uri.EscapeDataString(wabaId)}/dataset";
+        var url = $"{Base(graphVersion)}{Uri.EscapeDataString(ownerId)}/dataset";
         var answer = await CallAsync(HttpMethod.Get, url, token, null, ct);
         var id = answer["id"]?.ToString() ?? answer["data"]?[0]?["id"]?.ToString();
         if (string.IsNullOrWhiteSpace(id))
@@ -68,6 +71,6 @@ public class GraphMetaConversions : IMetaConversions
             answer = await CallAsync(HttpMethod.Post, url, token, new JsonObject(), ct);
             id = answer["id"]?.ToString();
         }
-        return string.IsNullOrWhiteSpace(id) ? throw new MetaConversionsException("Meta did not return a dataset for the WhatsApp Business Account.") : id;
+        return string.IsNullOrWhiteSpace(id) ? throw new MetaConversionsException("Meta did not return a dataset.") : id;
     }
 }

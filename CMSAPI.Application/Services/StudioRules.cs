@@ -72,10 +72,24 @@ public static class StudioRules
     private static readonly HashSet<string> Navigational = new() { "doctor", "nearme", "hospital", "lab", "brand" };
 
     /// <summary>A search worth answering as a question: phrased as one, or an information, how-to or cost search.</summary>
-    public static bool IsQuestion(string text, string? intent) =>
-        !string.IsNullOrWhiteSpace(text) && text.Trim().Length is >= 8 and <= 300
-        && !Navigational.Contains(intent ?? string.Empty)
-        && (QuestionWords.IsMatch(text) || intent is "info" or "howto" or "cost");
+    /// <summary>
+    /// A search is kept only when it is phrased as a question, or an information, how-to or cost search of at least three
+    /// words. Short searches with no question words are names or brands ("Atif akram"), not questions to answer.
+    /// </summary>
+    public static bool IsQuestion(string text, string? intent)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text.Trim().Length is < 8 or > 300 || Navigational.Contains(intent ?? string.Empty)) return false;
+        if (QuestionWords.IsMatch(text)) return true;
+        var words = Regex.Split(text.Trim(), @"\s+").Length;
+        return intent is "info" or "howto" or "cost" && words >= 3 && !LooksLikeName(text);
+    }
+
+    /// <summary>Every word capitalised and nothing else: a person's or a place's name.</summary>
+    public static bool LooksLikeName(string text)
+    {
+        var words = Regex.Split(text.Trim(), @"\s+").Where(w => w.Length > 0).ToList();
+        return words.Count is >= 1 and <= 4 && words.All(w => Regex.IsMatch(w, @"^(dr\.?|[A-Z][a-z]+\.?)$"));
+    }
 
     public static string Normalize(string text) =>
         Regex.Replace(text.Trim().TrimEnd('?', '.', '!').ToLowerInvariant(), @"\s+", " ");
@@ -150,8 +164,36 @@ public static class StudioRules
         return p;
     }
 
+    private static readonly Regex Hms = new(@"\b1\s?hms\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex FreeWord = new(@"\b(free|free of cost|no cost|muft|muft mein|zero cost)\b|मुफ्त|फ्री", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Rupees = new(@"(₹|rs\.?|inr|rupees?)\s?([\d,]+)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex DoctorDekho = new(@"\bdoctor\s?dekho\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex Charge = new(@"\b(fee|fees|charge[sd]?|paid|subscription|per (month|year)|cost[s]?)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>
+    /// NexEagle's prices, as the team set them: 1HMS is up to ₹12,000 a year and is never free; Doctor Dekho is free for
+    /// life for doctors. Checked sentence by sentence.
+    /// </summary>
+    public static void PriceRules(string t, Problems p)
+    {
+        foreach (var sentence in Regex.Split(t, @"(?<=[.!?।])\s+|\n+"))
+        {
+            if (Hms.IsMatch(sentence))
+            {
+                if (FreeWord.Match(sentence) is { Success: true } f && !Regex.IsMatch(sentence, @"free\s+(demo|trial)", RegexOptions.IgnoreCase))
+                    p.Must.Add($"1HMS is not free (\"{f.Value}\"): it is up to ₹12,000 a year.");
+                foreach (Match m in Rupees.Matches(sentence))
+                    if (decimal.TryParse(m.Groups[2].Value.Replace(",", ""), out var amount) && amount != 12000m)
+                        p.Should.Add($"Check \"{m.Value}\": 1HMS is up to ₹12,000 a year.");
+            }
+            if (DoctorDekho.IsMatch(sentence) && !FreeWord.IsMatch(sentence) && Charge.Match(sentence) is { Success: true } c)
+                p.Should.Add($"Check \"{c.Value}\": Doctor Dekho is free for life for doctors.");
+        }
+    }
+
     private static void Common(string t, bool health, Problems p)
     {
+        if (!health) PriceRules(t, p);
         if (Promise.Match(t) is { Success: true } m) p.Must.Add($"Remove \"{m.Value}\": no promises or claims of being the best.");
         else if (Soft.Match(t) is { Success: true } s) p.Should.Add($"Check \"{s.Value}\": it must not read as a claim or a promise.");
         if (health && Dose.Match(t) is { Success: true } d) p.Must.Add($"Remove \"{d.Value}\": doses are for a doctor to decide.");
@@ -286,7 +328,7 @@ public static class StudioRules
         : new()
         {
             "Only facts that are on nexeagle.com or that the team gave: no invented features, numbers or customers.",
-            "No prices unless the team has published them.",
+            "Prices only as published: Doctor Dekho is free for life for doctors; 1HMS is up to ₹12,000 a year. Never call 1HMS free.",
             "No claims of being the best or the cheapest.",
         };
 }

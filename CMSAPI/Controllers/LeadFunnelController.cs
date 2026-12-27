@@ -89,6 +89,10 @@ public class LeadFunnelController : ControllerBase
     [HttpPost("meta-results/whatsapp-dataset")]
     public async Task<IActionResult> WhatsAppDataset(CancellationToken ct) => Reply(await _metaResults.WhatsAppDatasetAsync(Actor, ct));
 
+    /// <summary>Finds (or makes) the dataset of each NexEagle Facebook Page and Instagram account on Meta.</summary>
+    [HttpPost("meta-results/chat-datasets")]
+    public async Task<IActionResult> ChatDatasets(CancellationToken ct) => Reply(await _metaResults.ChatDatasetsAsync(Actor, ct));
+
     [HttpGet("today")]
     public async Task<IActionResult> Today(CancellationToken ct) => Ok(new { success = true, data = await _reports.TodayAsync(Me, ct) });
 

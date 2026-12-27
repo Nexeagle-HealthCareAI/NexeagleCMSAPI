@@ -721,6 +721,7 @@ public class CmsDbContext : DbContext
             e.Property(x => x.SettingsId).ValueGeneratedNever();
             e.Property(x => x.WaDatasetId).HasMaxLength(40);
             e.Property(x => x.CrmDatasetId).HasMaxLength(40);
+            e.Property(x => x.ChatDatasetsJson).HasMaxLength(2000);
             e.Property(x => x.LastError).HasMaxLength(1000);
         });
 

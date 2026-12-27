@@ -329,12 +329,22 @@ jobs:
 
             # Marketing → Videos worker: same env file, no port, its own CPU and memory cap.
             VIDEO_LC=$(printf '%s' "$VIDEO_IMAGE" | tr '[:upper:]' '[:lower:]')
+            # Docker refuses --cpus above the VM's CPU count, so the cap is never more than the VM has.
+            VCPUS=$(awk -v want="${VIDEO_CPUS:-2}" -v have="$(nproc)" 'BEGIN { print (want + 0 > have + 0) ? have : want }')
             if docker pull "$VIDEO_LC"; then
               docker rm -f cms-video-dev 2>/dev/null || true
               docker run -d --name cms-video-dev --restart unless-stopped \
                 --network host --env-file "$ENVFILE" \
-                --cpus "${VIDEO_CPUS:-2}" --memory "${VIDEO_MEMORY:-3g}" \
-                -v cms-video-work:/work "$VIDEO_LC"
+                --cpus "$VCPUS" --memory "${VIDEO_MEMORY:-3g}" \
+                -v cms-video-work:/work "$VIDEO_LC" \
+                || echo "::warning::The video worker could not be started (see above); Marketing → Videos will wait until it runs."
+              sleep 15
+              if [ "$(docker inspect -f '{{.State.Running}}' cms-video-dev 2>/dev/null)" = "true" ]; then
+                echo "Video worker running ($VCPUS CPUs, ${VIDEO_MEMORY:-3g})."
+              else
+                echo "::warning::The video worker is not running. Its last log lines:"
+                docker logs --tail 40 cms-video-dev 2>&1 || true
+              fi
             else
               echo "::warning::The video worker image could not be pulled; Marketing → Videos will wait until it runs."
             fi
@@ -508,12 +518,17 @@ jobs:
                docker rm -f cms-api-prod 2>/dev/null || true; \
                docker run -d --name cms-api-prod --restart unless-stopped \
                  --network host --env-file /opt/cms-prod/prod.env '$IMAGE_LC'; \
+               VCPUS=\$(awk -v want='$VIDEO_CPUS' -v have=\"\$(nproc)\" 'BEGIN { print (want + 0 > have + 0) ? have : want }'); \
                if docker pull '$VIDEO_LC'; then \
                  docker rm -f cms-video-prod 2>/dev/null || true; \
                  docker run -d --name cms-video-prod --restart unless-stopped \
                    --network host --env-file /opt/cms-prod/prod.env \
-                   --cpus '$VIDEO_CPUS' --memory '$VIDEO_MEMORY' \
-                   -v cms-video-work:/work '$VIDEO_LC'; \
+                   --cpus \"\$VCPUS\" --memory '$VIDEO_MEMORY' \
+                   -v cms-video-work:/work '$VIDEO_LC' \
+                   || echo 'video worker could not be started; Marketing → Videos waits until it runs' >&2; \
+                 sleep 15; \
+                 if [ \"\$(docker inspect -f '{{.State.Running}}' cms-video-prod 2>/dev/null)\" = true ]; then echo \"video worker running (\$VCPUS CPUs)\"; \
+                 else echo 'video worker is not running; its last log lines:' >&2; docker logs --tail 40 cms-video-prod 2>&1 || true; fi; \
                else echo 'video worker image could not be pulled; Marketing → Videos waits until it runs' >&2; fi; \
                docker image prune -f"
 
