@@ -514,3 +514,132 @@ public class DoctorRecordImportDto
     public int Same { get; set; }
     public List<string> Problems { get; set; } = new();
 }
+
+// ── Doctor records → Quality (MARKETING-11) ─────────────────────────────────
+
+public class RecordAreaDto
+{
+    public Guid AreaId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string State { get; set; } = string.Empty;
+    public List<string> Spellings { get; set; } = new();
+    public List<string> Places { get; set; } = new();
+    public List<string> PinPrefixes { get; set; } = new();
+    public bool IsRestOfState { get; set; }
+    public Guid? CallerUserId { get; set; }
+    public string? Caller { get; set; }
+    /// <summary>Rows placed in this area, rows with something to check, rows on its call list.</summary>
+    public int Rows { get; set; }
+    public int WithFindings { get; set; }
+    public int ToCall { get; set; }
+}
+
+public class RecordAreaSave
+{
+    public string? Name { get; set; }
+    public List<string>? Spellings { get; set; }
+    public List<string>? Places { get; set; }
+    public List<string>? PinPrefixes { get; set; }
+    public Guid? CallerUserId { get; set; }
+    public bool ClearCaller { get; set; }
+}
+
+public class RecordFindingDto
+{
+    /// <summary>duplicate, spelling, pin-format, pin-area, no-phone, bad-phone, shared-phone, no-degree, no-speciality, no-address.</summary>
+    public string Kind { get; set; } = string.Empty;
+    public string Text { get; set; } = string.Empty;
+    /// <summary>What to ask on the call.</summary>
+    public string Question { get; set; } = string.Empty;
+}
+
+public class RecordQualityRowDto
+{
+    public string Id { get; set; } = string.Empty;
+    public string? Name { get; set; }
+    public string Kind { get; set; } = "Doctor";
+    public string? Clinic { get; set; }
+    public string? Town { get; set; }
+    public string? Pincode { get; set; }
+    public string? Phone { get; set; }
+    public string SourceLabel { get; set; } = string.Empty;
+    public bool Editable { get; set; }
+    public string? Area { get; set; }
+    public List<RecordFindingDto> Findings { get; set; } = new();
+    public string? LastCall { get; set; }
+    public DateTime? LastCallAt { get; set; }
+    public int NotReached { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public class RecordPairDto
+{
+    public RecordQualityRowDto A { get; set; } = new();
+    public RecordQualityRowDto B { get; set; } = new();
+    /// <summary>Why they look like one: same phone, or nearly the same name in the same area.</summary>
+    public string Why { get; set; } = string.Empty;
+}
+
+public class RecordSpellingDto
+{
+    public string Area { get; set; } = string.Empty;
+    /// <summary>How the sheet should write it.</summary>
+    public string Town { get; set; } = string.Empty;
+    public string Written { get; set; } = string.Empty;
+    public int Rows { get; set; }
+    /// <summary>Rows the team typed in, which one click can fix; Doctor Dekho rows are fixed where they live.</summary>
+    public int Fixable { get; set; }
+}
+
+public class RecordQualityDto
+{
+    public List<RecordAreaDto> Areas { get; set; } = new();
+    public int Rows { get; set; }
+    public int WithFindings { get; set; }
+    /// <summary>Findings by kind, all areas.</summary>
+    public Dictionary<string, int> ByKind { get; set; } = new();
+    public List<RecordPairDto> Duplicates { get; set; } = new();
+    public List<RecordSpellingDto> Spellings { get; set; } = new();
+    /// <summary>Rows with findings, for the area asked (or all), newest first.</summary>
+    public List<RecordQualityRowDto> Findings { get; set; } = new();
+    /// <summary>Rows placed in no area: no town or PIN code the CMS knows.</summary>
+    public int NoArea { get; set; }
+}
+
+public class RecordCallListDto
+{
+    public string Area { get; set; } = string.Empty;
+    public string? Caller { get; set; }
+    public List<RecordQualityRowDto> Rows { get; set; } = new();
+    /// <summary>Rows with something to check but no phone to call.</summary>
+    public int NoPhone { get; set; }
+}
+
+public class RecordCallRequest
+{
+    /// <summary>confirmed, not-reached, wrong-number or not-interested.</summary>
+    public string Outcome { get; set; } = string.Empty;
+    public string? Note { get; set; }
+    /// <summary>What the clinic confirmed, for rows the team typed in.</summary>
+    public string? Town { get; set; }
+    public string? Pincode { get; set; }
+    public string? Phone { get; set; }
+    public string? Qualifications { get; set; }
+    public string? Speciality { get; set; }
+    public string? Address { get; set; }
+}
+
+public class RecordPairRequest
+{
+    public string KeyA { get; set; } = string.Empty;
+    public string KeyB { get; set; } = string.Empty;
+    /// <summary>different, or same (then Keep says which row stays; the other typed row is archived).</summary>
+    public string Decision { get; set; } = string.Empty;
+    public string? Keep { get; set; }
+}
+
+public class RecordSpellingRequest
+{
+    public string Area { get; set; } = string.Empty;
+    public string Written { get; set; } = string.Empty;
+}

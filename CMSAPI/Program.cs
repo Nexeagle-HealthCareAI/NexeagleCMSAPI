@@ -186,6 +186,7 @@ builder.Services.AddScoped<ICareersService, CMSAPI.Data.Website.CareersService>(
 builder.Services.AddScoped<ISiteContentService, CMSAPI.Data.Website.SiteContentService>();
 builder.Services.AddScoped<IGoogleDoctorLeadService, CMSAPI.Data.Website.GoogleDoctorLeadService>();
 builder.Services.AddScoped<IDoctorRecordsService, CMSAPI.Data.Website.DoctorRecordsService>();
+builder.Services.AddScoped<IDoctorRecordsQuality, CMSAPI.Data.Website.DoctorRecordsQualityService>();
 builder.Services.AddScoped<ISeoProgressService, CMSAPI.Data.Website.SeoProgressService>();
 builder.Services.AddScoped<ISeoMonitorService, CMSAPI.Data.Website.SeoMonitorService>();
 builder.Services.AddScoped<IGoogleIndexService, CMSAPI.Data.Google.GoogleIndexService>();
