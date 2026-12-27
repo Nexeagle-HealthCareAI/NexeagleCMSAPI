@@ -31,6 +31,8 @@ public class LeadAskedTests
     [InlineData("Free trial milega kya?", "trial")]
     [InlineData("Abhi nahi, next month baat karte hain", "timing")]
     [InlineData("How do I get verified on Doctor Dekho?", "listing")]
+    [InlineData("Marketing ke liye kuch hai? Zyada patients kaise aayenge?", "marketing")]
+    [InlineData("Does NexMarket track leads from Facebook?", "marketing")]
     [InlineData("Who made this app?", "other")]
     public void Each_topic_is_recognised(string text, string topic) => Assert.Contains(topic, LeadAskedRules.Classify(text));
 

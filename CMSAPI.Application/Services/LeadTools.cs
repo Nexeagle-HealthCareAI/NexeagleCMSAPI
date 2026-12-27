@@ -68,12 +68,12 @@ public class LeadTools : ICmsToolSet
         {
             tools.Add(Tool("lead_stage", "Move a lead", "Moves a lead to another stage. Lost needs a reason: " + string.Join(", ", LeadStages.LostReasons) + ". " +
                 "Moving back, or out of Lost, needs a note saying why. Onboarding, Live and Paying usually move by themselves once the hospital, doctor or 1Rad centre is linked, " +
-                "starts using 1HMS or 1Rad or is listed, and pays.", false,
+                "starts using 1HMS or 1Rad or is listed, and pays. NexMarket runs on its own servers, so a NexMarket lead moves to Onboarding, Live and Paying by hand.", false,
                 id, ("stage", E("The stage to move to.", LeadStages.All), true), ("reason", S("For Lost: one of the lost reasons."), false), ("note", S("Why, in a line."), false)));
             tools.Add(Tool("lead_next", "Set a lead's next step", "The next step and when, the demo time (setting one moves the lead to Demo booked), what kind of place it is and what it wants.", false,
                 id, ("next_step", S("What happens next, in a line."), false), ("next_step_at", S("When, as yyyy-MM-dd or yyyy-MM-ddTHH:mm (India time)."), false),
                 ("demo_at", S("The demo time, yyyy-MM-ddTHH:mm (India time)."), false),
-                ("kind", E("What it is.", LeadRules.Kinds), false), ("products", S("Comma separated: 1HMS, 1Rad, Doctor Dekho."), false)));
+                ("kind", E("What it is.", LeadRules.Kinds), false), ("products", S("Comma separated: " + string.Join(", ", LeadRules.ProductNames) + "."), false)));
             tools.Add(Tool("lead_link", "Link a lead to its hospital, doctor or diagnostic centre", "Links the lead to the hospital (1HMS), doctor or diagnostic centre (1Rad) it became; it moves to Onboarding, " +
                 "then to Live and Paying by itself as the product shows it.", false,
                 id, ("hospital_id", S("The hospital's id in 1HMS."), false), ("doctor_id", S("The doctor's id."), false), ("rad_centre_id", S("The diagnostic centre's id on 1Rad."), false)));

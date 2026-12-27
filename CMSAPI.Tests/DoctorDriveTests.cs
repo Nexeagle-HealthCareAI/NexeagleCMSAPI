@@ -169,6 +169,13 @@ public class DoctorDriveTests
         Assert.Equal("Bihar", o.States.Single().Label);
         Assert.Equal(2, o.NoState);
         Assert.Contains(o.Latest, j => j.Stage == "Live");
+        // Joiners are Doctor Dekho leads; one who also wants NexMarket counts under both (MARKETING-37).
+        Assert.Equal(new[] { "1HMS", "1Rad", "Doctor Dekho", "NexMarket" }, o.Products.Select(p => p.Key).ToArray());
+        Assert.Equal(3, o.Products.Single(p => p.Key == "Doctor Dekho").Joined);
+        leads[2].Products = "Doctor Dekho, NexMarket";
+        await db.SaveChangesAsync();
+        var nm = (await drive.OverviewAsync()).Products.Single(p => p.Key == "NexMarket");
+        Assert.Equal((1, 1), (nm.Joined, nm.Live));
 
         Assert.False((await drive.CreateLinkAsync(new DriveActor { Name = "x" }, new DriveLinkSave { Platform = "linkedin", Label = "x" })).Ok);
         Assert.False((await drive.CreateLinkAsync(Editor, new DriveLinkSave { Platform = "linkedin" })).Ok);

@@ -30,6 +30,7 @@ public static class LeadAskedRules
         new("trial", "Free trial and trying first", R(@"trial|try\s+(?:it|first|karna|kar)|test\s+(?:it|karna|kar)|free\s+(?:me|mein|hai|for)|muft|मुफ्त|फ्री|ट्रायल")),
         new("timing", "Not now or later", R(@"later|baad\s+me\w*|abhi\s+nahi|next\s+(?:month|week|year)|not\s+now|busy|no\s+time|not\s+interested|interest\s+nahi|zarurat\s+nahi|jarurat\s+nahi|need\s+nahi|बाद\s+में|अभी\s+नहीं|ज़रूरत\s+नहीं")),
         new("listing", "Doctor Dekho listing and profile", R(@"doctor\s?dekho|listing|listed|profile|verify|verified|verification|google\s+(?:par|pe|me|search)|online\s+(?:appointment|booking|patients?)|प्रोफाइल")),
+        new("marketing", "Getting more patients (NexMarket)", R(@"nexmarket|crm|marketing|more\s+patients|patients?\s+(?:kaise|badha\w*|laa\w*)|leads?\b|advert\w*|promotion|social\s+media|seo|google\s+(?:ads|ranking|rank)|hoarding|banner|health\s+camp|मरीज़?\s+(?:बढ़ा|कैसे)|मार्केटिंग|प्रचार")),
         new("other", "Other questions", R(@"(?!)")),   // only by a question mark, see Classify
     };
 

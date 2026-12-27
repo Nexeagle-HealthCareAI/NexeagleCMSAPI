@@ -83,6 +83,8 @@ public class DriveTools : ICmsToolSet
             sb.AppendLine("By platform (joined · demo · live · best post):");
             foreach (var p in d.Platforms) sb.AppendLine($"- {p.Label} · {p.Joined} · {p.Demo} · {p.Live} · {p.Best ?? "-"}");
         }
+        if (d.Products.Any(p => p.Joined > 0))
+            sb.AppendLine("By product wanted (joined · demo · live): " + string.Join(", ", d.Products.Select(p => $"{p.Label} {p.Joined} · {p.Demo} · {p.Live}")) + ".");
         if (d.States.Count > 0) sb.AppendLine("By state: " + string.Join(", ", d.States.Select(x => $"{x.Label} {x.Joined}")) + (d.NoState > 0 ? $"; {d.NoState} with no state yet." : "."));
         if (d.Latest.Count > 0)
         {

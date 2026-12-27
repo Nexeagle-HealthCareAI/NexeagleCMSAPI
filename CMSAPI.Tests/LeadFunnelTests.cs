@@ -140,6 +140,8 @@ public class LeadFunnelTests
         Assert.Equal(LeadStages.DemoBooked, next.Data!.Stage);
         Assert.Equal(new[] { "1HMS" }, next.Data.Products);
         Assert.Equal("demo-set", (await db.LeadStageEvents.SingleAsync()).Rule);
+        var both = await svc.SetNextAsync(Sana, lead.LeadId, new LeadNextRequest { Products = new() { "nexmarket", "1HMS" } });
+        Assert.Equal(new[] { "1HMS", "NexMarket" }, both.Data!.Products);
 
         var lost = await svc.MoveAsync(Sana, lead.LeadId, new LeadMoveRequest { Stage = "Lost", Reason = "price", Note = "Wants under ₹8,000" });
         Assert.True(lost.Ok, lost.Message);
