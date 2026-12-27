@@ -140,6 +140,45 @@ public class WebsiteController : ControllerBase
     public async Task<IActionResult> DoctorRecordImport([FromServices] IDoctorRecordsService records, [FromBody] DoctorRecordImport body, CancellationToken ct) =>
         Reply(await records.ImportAsync(Actor, body.Rows, false, ct));
 
+    // ── Doctor records → Quality and call lists (MARKETING-11) ─────────────────
+
+    [HttpGet("doctor-records/quality")]
+    public async Task<IActionResult> RecordsQuality([FromServices] IDoctorRecordsQuality q, [FromQuery] string? area, CancellationToken ct) =>
+        Data(await q.QualityAsync(string.IsNullOrWhiteSpace(area) ? null : area, ct));
+
+    [HttpGet("doctor-records/call-list")]
+    public async Task<IActionResult> RecordsCallList([FromServices] IDoctorRecordsQuality q, [FromQuery] string area, CancellationToken ct) =>
+        Reply(await q.CallListAsync(area, ct));
+
+    [HttpPost("doctor-records/calls")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> RecordsCall([FromServices] IDoctorRecordsQuality q, [FromQuery] string row, [FromBody] RecordCallRequest req, CancellationToken ct) =>
+        Reply(await q.LogCallAsync(Actor, row, req, ct));
+
+    [HttpPost("doctor-records/pairs")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> RecordsPair([FromServices] IDoctorRecordsQuality q, [FromBody] RecordPairRequest req, CancellationToken ct) =>
+        Reply(await q.PairAsync(Actor, req, ct));
+
+    [HttpPost("doctor-records/spelling")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> RecordsSpelling([FromServices] IDoctorRecordsQuality q, [FromBody] RecordSpellingRequest req, CancellationToken ct) =>
+        Reply(await q.FixSpellingAsync(Actor, req, ct));
+
+    [HttpPut("doctor-records/areas/{id:guid}")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> RecordsArea([FromServices] IDoctorRecordsQuality q, Guid id, [FromBody] RecordAreaSave save, CancellationToken ct) =>
+        Reply(await q.SaveAreaAsync(Actor, id, save, ct));
+
+    /// <summary>This week's call lists into Docs → Doctor records, under the person's name.</summary>
+    [HttpPost("doctor-records/call-lists/docs")]
+    [HasPermission("website.edit")]
+    public async Task<IActionResult> RecordsCallListsToDocs([FromServices] IDoctorRecordsQuality q, CancellationToken ct) =>
+        Reply(await q.SaveCallListsAsync(new DocsActor
+        {
+            UserId = Actor.UserId, CanEdit = User.Claims.Any(c => c.Type == PermissionConstants.ClaimType && c.Value == "docs.edit"),
+        }, ct));
+
     /// <summary>What Google shows for a place on the call list, for the call only: never saved or exported.</summary>
     [HttpGet("doctor-records/google/{placeId}")]
     public async Task<IActionResult> DoctorRecordGoogle([FromServices] IGoogleDoctorLeadService leads, string placeId, CancellationToken ct) =>

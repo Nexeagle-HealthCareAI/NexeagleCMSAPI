@@ -16,16 +16,19 @@ public class WebsiteTools : ICmsToolSet
 {
     private static readonly HashSet<string> Names = new()
     {
-        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "page_text_apply", "doctor_profiles", "doctor_listing_record", "google_doctor_leads", "google_doctor_lead_save", "doctor_records", "doctor_record_save",
+        "website_today", "site_coverage", "fix_list", "site_places", "page_text", "page_check", "page_text_suggest", "page_text_apply", "doctor_profiles", "doctor_listing_record", "google_doctor_leads", "google_doctor_lead_save", "doctor_records", "doctor_record_save", "records_quality", "records_call_list",
     };
 
     private readonly IWebsiteService _website;
     private readonly IDoctorPresenceService? _doctors;
     private readonly IGoogleDoctorLeadService? _leads;
     private readonly IDoctorRecordsService? _records;
+    private readonly IDoctorRecordsQuality? _quality;
 
-    public WebsiteTools(IWebsiteService website, IDoctorPresenceService? doctors = null, IGoogleDoctorLeadService? leads = null, IDoctorRecordsService? records = null)
+    public WebsiteTools(IWebsiteService website, IDoctorPresenceService? doctors = null, IGoogleDoctorLeadService? leads = null, IDoctorRecordsService? records = null,
+        IDoctorRecordsQuality? quality = null)
     {
+        _quality = quality;
         _website = website;
         _doctors = doctors;
         _leads = leads;
@@ -79,6 +82,16 @@ public class WebsiteTools : ICmsToolSet
                 ("search", S("A name, hospital, phone, PIN or speciality."), false),
                 ("town", S("Only this town, e.g. Purnia or Kishanganj."), false),
                 ("source", E("Only rows from here.", DoctorRecordRules.Sources.Keys.ToArray()), false)));
+        if (_quality != null)
+        {
+            tools.Add(Tool("records_quality", "Doctor records: what needs a call", "The Doctor records check, by area (Purnia, Kishanganj, Katihar, Araria, Madhepura, " +
+                "Uttar Dinajpur, Malda and the rest of West Bengal): likely duplicates, towns spelt another way, PIN codes that don't fit, missing phone, degree, " +
+                "speciality or address, and phones that can't be right, with how many rows are on each area's call list and who calls there. Read only.", true,
+                ("area", S("Only this area, e.g. Purnia or Uttar Dinajpur."), false)));
+            tools.Add(Tool("records_call_list", "Doctor records: one area's call list", "The rows to call in one area this week, with the phone and the exact " +
+                "questions to ask. Only a person makes the calls and records what the clinic confirmed; never fill gaps from Google, JustDial or Practo.", true,
+                ("area", S("The area, e.g. Kishanganj."), true)));
+        }
         if (Has(u, "website.edit") && _records != null)
             tools.Add(Tool("doctor_record_save", "Add or change a row in Doctor records", "Adds a doctor or hospital to the Doctor records sheet, or changes a row the team typed in. " +
                 "Only what the clinic or the person who called confirmed, or what the user gave; never copy from Google, JustDial or Practo, and never guess.", false,
@@ -212,6 +225,28 @@ public class WebsiteTools : ICmsToolSet
                         DoctorsAdded = int.TryParse(Str(args, "doctors_added"), out var da) ? da : null,
                     }, true);
                     return ls.Ok ? BoardToolResult.Ok(ls.Message ?? "Saved.") : BoardToolResult.Fail(ls.Message ?? "Not saved.");
+                case "records_quality":
+                {
+                    if (_quality == null) return BoardToolResult.Fail("Doctor records quality is not available here.");
+                    var q = await _quality.QualityAsync(Str(args, "area"));
+                    var sb = new System.Text.StringBuilder();
+                    sb.AppendLine($"Doctor records check: {q.Rows} rows (Google places left out), {q.WithFindings} with something to check, {q.NoArea} in no known area.");
+                    sb.AppendLine("By kind: " + string.Join(", ", q.ByKind.OrderByDescending(x => x.Value).Select(x => $"{RecordQualityRules.KindLabels.GetValueOrDefault(x.Key, x.Key)} {x.Value}")) + ".");
+                    foreach (var a in q.Areas)
+                        sb.AppendLine($"- {a.Name} ({a.State}): {a.Rows} rows, {a.WithFindings} to check, {a.ToCall} on the call list; caller {a.Caller ?? "not set"}; PIN starts {string.Join(", ", a.PinPrefixes)}");
+                    if (q.Duplicates.Count > 0) sb.AppendLine($"Likely duplicates: {q.Duplicates.Count}, e.g. " + string.Join("; ", q.Duplicates.Take(5).Select(p => $"{p.A.Name} [{p.A.Id}] and {p.B.Name} [{p.B.Id}] ({p.Why})")) + ".");
+                    if (q.Spellings.Count > 0) sb.AppendLine("Town spellings: " + string.Join("; ", q.Spellings.Take(10).Select(x => $"\"{x.Written}\" for {x.Town} ({x.Rows} rows)")) + ".");
+                    return BoardToolResult.Ok(sb.ToString());
+                }
+                case "records_call_list":
+                {
+                    if (_quality == null) return BoardToolResult.Fail("Doctor records quality is not available here.");
+                    var r = await _quality.CallListAsync(Need(args, "area"));
+                    if (!r.Ok || r.Data == null) return BoardToolResult.Fail(r.Message ?? "No such area.");
+                    var today = DateOnly.FromDateTime(DateTime.UtcNow.AddHours(5.5));
+                    var md = CMSAPI.Application.Services.RecordCallListText.Markdown(r.Data, today.AddDays(-(((int)today.DayOfWeek + 6) % 7)));
+                    return BoardToolResult.Ok(md.Length > MaxAnswer ? md[..MaxAnswer] + "\n…(cut short)" : md);
+                }
                 case "doctor_records":
                     if (_records == null) return BoardToolResult.Fail("Doctor records are not available here.");
                     return Records(await _records.ListAsync(), Str(args, "search"), Str(args, "town"), Str(args, "source"));

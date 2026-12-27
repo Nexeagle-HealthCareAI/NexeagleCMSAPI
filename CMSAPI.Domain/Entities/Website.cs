@@ -141,3 +141,46 @@ public class GooglePlaceLead
     public DateTime? UpdatedAt { get; set; }
     public DateTime FoundAt { get; set; }
 }
+
+/// <summary>A place the team calls, for Doctor records → Quality (72_CMSDatabase_Doctor_Records_Quality.sql).</summary>
+public class DoctorRecordArea
+{
+    public Guid AreaId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string State { get; set; } = string.Empty;
+    /// <summary>Other ways the name is written, comma separated.</summary>
+    public string? Spellings { get; set; }
+    /// <summary>Towns inside the area, comma separated.</summary>
+    public string? Places { get; set; }
+    /// <summary>Starts of the area's PIN codes, comma separated.</summary>
+    public string PinPrefixes { get; set; } = string.Empty;
+    /// <summary>Every other town of the state (by PIN code).</summary>
+    public bool IsRestOfState { get; set; }
+    public Guid? CallerUserId { get; set; }
+    public int SortOrder { get; set; }
+    public string? UpdatedByName { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>A call made from a Doctor records call list.</summary>
+public class DoctorRecordCall
+{
+    public Guid CallId { get; set; }
+    /// <summary>The sheet's row id: rec:{guid} or dd:{doctorKey}.</summary>
+    public string RowKey { get; set; } = string.Empty;
+    /// <summary>confirmed, not-reached, wrong-number or not-interested.</summary>
+    public string Outcome { get; set; } = string.Empty;
+    public string? Note { get; set; }
+    public Guid? ByUserId { get; set; }
+    public string ByName { get; set; } = string.Empty;
+    public DateTime At { get; set; }
+}
+
+/// <summary>Two rows a person said are different people.</summary>
+public class DoctorRecordPair
+{
+    public string KeyA { get; set; } = string.Empty;
+    public string KeyB { get; set; } = string.Empty;
+    public string ByName { get; set; } = string.Empty;
+    public DateTime At { get; set; }
+}

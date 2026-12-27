@@ -52,6 +52,9 @@ public class CmsDbContext : DbContext
     public DbSet<LeadTouch> LeadTouches => Set<LeadTouch>();
     public DbSet<LeadAsked> LeadAsked => Set<LeadAsked>();
     public DbSet<MetaResultSettings> MetaResultSettings => Set<MetaResultSettings>();
+    public DbSet<DoctorRecordArea> DoctorRecordAreas => Set<DoctorRecordArea>();
+    public DbSet<DoctorRecordCall> DoctorRecordCalls => Set<DoctorRecordCall>();
+    public DbSet<DoctorRecordPair> DoctorRecordPairs => Set<DoctorRecordPair>();
     public DbSet<MetaConversionUpload> MetaConversionUploads => Set<MetaConversionUpload>();
     public DbSet<CmsCampaign> CmsCampaigns => Set<CmsCampaign>();
     public DbSet<CmsSocialPost> CmsSocialPosts => Set<CmsSocialPost>();
@@ -712,6 +715,41 @@ public class CmsDbContext : DbContext
             e.Property(x => x.RefType).HasMaxLength(20).IsRequired();
             e.HasIndex(x => new { x.RefType, x.RefId, x.Topic }).IsUnique();
             e.HasIndex(x => x.At);
+        });
+
+        b.Entity<DoctorRecordArea>(e =>
+        {
+            e.ToTable("DoctorRecordAreas");
+            e.HasKey(x => x.AreaId);
+            e.Property(x => x.AreaId).ValueGeneratedNever();
+            e.Property(x => x.Name).HasMaxLength(80).IsRequired();
+            e.Property(x => x.State).HasMaxLength(40).IsRequired();
+            e.Property(x => x.Spellings).HasMaxLength(400);
+            e.Property(x => x.Places).HasMaxLength(800);
+            e.Property(x => x.PinPrefixes).HasMaxLength(200).IsRequired();
+            e.Property(x => x.UpdatedByName).HasMaxLength(200);
+            e.HasIndex(x => x.Name).IsUnique();
+        });
+
+        b.Entity<DoctorRecordCall>(e =>
+        {
+            e.ToTable("DoctorRecordCalls");
+            e.HasKey(x => x.CallId);
+            e.Property(x => x.CallId).ValueGeneratedNever();
+            e.Property(x => x.RowKey).HasMaxLength(120).IsRequired();
+            e.Property(x => x.Outcome).HasMaxLength(20).IsRequired();
+            e.Property(x => x.Note).HasMaxLength(1000);
+            e.Property(x => x.ByName).HasMaxLength(200).IsRequired();
+            e.HasIndex(x => new { x.RowKey, x.At });
+        });
+
+        b.Entity<DoctorRecordPair>(e =>
+        {
+            e.ToTable("DoctorRecordPairs");
+            e.HasKey(x => new { x.KeyA, x.KeyB });
+            e.Property(x => x.KeyA).HasMaxLength(120);
+            e.Property(x => x.KeyB).HasMaxLength(120);
+            e.Property(x => x.ByName).HasMaxLength(200).IsRequired();
         });
 
         b.Entity<MetaResultSettings>(e =>

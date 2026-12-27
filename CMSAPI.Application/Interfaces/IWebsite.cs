@@ -67,6 +67,20 @@ public interface IGoogleDoctorLeadService
 }
 
 /// <summary>Doctor Dekho → Doctor records (script 55): every doctor and hospital the team knows, in one sheet.</summary>
+/// <summary>Doctor records → Quality and call lists (MARKETING-11, script 72).</summary>
+public interface IDoctorRecordsQuality
+{
+    /// <summary>What needs a call, for one area or all.</summary>
+    Task<RecordQualityDto> QualityAsync(string? area, CancellationToken ct = default);
+    Task<WorkResult<RecordCallListDto>> CallListAsync(string area, CancellationToken ct = default);
+    Task<WorkResult<RecordQualityRowDto>> LogCallAsync(WebsiteActor actor, string rowKey, RecordCallRequest req, CancellationToken ct = default);
+    Task<WorkResult<bool>> PairAsync(WebsiteActor actor, RecordPairRequest req, CancellationToken ct = default);
+    Task<WorkResult<int>> FixSpellingAsync(WebsiteActor actor, RecordSpellingRequest req, CancellationToken ct = default);
+    Task<WorkResult<RecordAreaDto>> SaveAreaAsync(WebsiteActor actor, Guid areaId, RecordAreaSave save, CancellationToken ct = default);
+    /// <summary>One page per area with people to call, in Docs → Doctor records, saved under the person's name.</summary>
+    Task<WorkResult<List<string>>> SaveCallListsAsync(DocsActor actor, CancellationToken ct = default);
+}
+
 public interface IDoctorRecordsService
 {
     Task<DoctorRecordsDto> ListAsync(CancellationToken ct = default);
