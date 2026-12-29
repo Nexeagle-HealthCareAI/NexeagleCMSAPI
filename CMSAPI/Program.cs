@@ -110,6 +110,16 @@ builder.Services.AddRateLimiter(options =>
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         }));
+    // Vita's AI answers on nexeagle.com. The site's server calls this, passing the visitor's address in
+    // X-Forwarded-For (as for website leads), so the limit is per visitor: 12 questions a minute.
+    options.AddPolicy("vitasite", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.Request.Headers["X-Forwarded-For"].ToString().Split(',')[0].Trim() is { Length: > 0 } fwd ? "f:" + fwd : ClientKey(ctx),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 12,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+        }));
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 
@@ -141,6 +151,7 @@ builder.Services.AddHttpClient<IDataMigrationService, DataMigrationService>(c =>
     c.Timeout = TimeSpan.FromSeconds(120);
 });
 builder.Services.AddHttpClient<IGroqSalesAiService, GroqSalesAiService>();
+builder.Services.AddHttpClient<IVitaSiteChatService, VitaSiteChatService>();
 builder.Services.AddHttpClient<IWhatsAppService, WhatsAppService>();
 // WhatsApp marketing on the CMS's own number (WhatsAppMarketing__* settings; design: claude/whatsapp-marketing-design.md)
 builder.Services.AddSingleton<CMSAPI.Data.WhatsApp.WaSecretBox>();
