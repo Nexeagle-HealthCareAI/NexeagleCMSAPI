@@ -153,6 +153,8 @@ public class HealthWikiControllersTests
         await Wiki().Accept(id);
         await Wiki().Decline(id, body);
         await Wiki().AskDetail(id, body);
+        await Wiki().ReaderCommentAction(id, "take-down", body);
+        await Wiki().ReaderCommentAction(id, "allow");
 
         void Sent(HttpMethod m, string path, HealthWikiShape shape) =>
             _service.Verify(s => s.SendAsync(m, path, It.IsAny<JsonElement?>(), "CMS", shape), Times.Once);
@@ -168,6 +170,8 @@ public class HealthWikiControllersTests
         Sent(HttpMethod.Post, $"internal/health-wiki/topic-requests/{id}/accept", HealthWikiShape.Whole);
         Sent(HttpMethod.Post, $"internal/health-wiki/topic-requests/{id}/decline", HealthWikiShape.Whole);
         Sent(HttpMethod.Post, $"internal/health-wiki/topic-requests/{id}/ask-detail", HealthWikiShape.Whole);
+        Sent(HttpMethod.Post, $"internal/health-wiki/reader-comments/{id}/take-down", HealthWikiShape.Whole);
+        Sent(HttpMethod.Post, $"internal/health-wiki/reader-comments/{id}/allow", HealthWikiShape.Whole);
     }
 
     // ------------------------------------------------------------------------------------------ the image door

@@ -91,4 +91,16 @@ public class HealthWikiController : HealthWikiControllerBase
     [HttpPost("topic-requests/{id:guid}/ask-detail")]
     public async Task<IActionResult> AskDetail(Guid id, [FromBody] JsonElement body) =>
         Reply(await _service.SendAsync(HttpMethod.Post, $"internal/health-wiki/topic-requests/{id}/ask-detail", body, Actor, HealthWikiShape.Whole));
+
+    // ---- readers' comments -----------------------------------------------------------------------------------------
+
+    // ?filter=waiting (held or newly reported, the default) | all | taken-down. { waiting, comments }.
+    [HttpGet("reader-comments")]
+    public async Task<IActionResult> ReaderComments([FromQuery] string? filter) =>
+        Reply(await _service.GetAsync("internal/health-wiki/reader-comments", Query(("filter", filter)), Actor));
+
+    // allow | seen | take-down { reason } | put-back. Only these four are passed on. Answers the whole comment.
+    [HttpPost("reader-comments/{id:guid}/{what:regex(^(allow|seen|take-down|put-back)$)}")]
+    public async Task<IActionResult> ReaderCommentAction(Guid id, string what, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] JsonElement? body = null) =>
+        Reply(await _service.SendAsync(HttpMethod.Post, $"internal/health-wiki/reader-comments/{id}/{what}", body, Actor, HealthWikiShape.Whole));
 }
