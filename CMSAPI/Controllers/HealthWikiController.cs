@@ -103,4 +103,21 @@ public class HealthWikiController : HealthWikiControllerBase
     [HttpPost("reader-comments/{id:guid}/{what:regex(^(allow|seen|take-down|put-back)$)}")]
     public async Task<IActionResult> ReaderCommentAction(Guid id, string what, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] JsonElement? body = null) =>
         Reply(await _service.SendAsync(HttpMethod.Post, $"internal/health-wiki/reader-comments/{id}/{what}", body, Actor, HealthWikiShape.Whole));
+
+    // ---- Hindi versions --------------------------------------------------------------------------------------------
+
+    // The English beside the Hindi working copy, where it stands, and what the team may do.
+    [HttpGet("articles/{slug}/hindi")]
+    public async Task<IActionResult> Hindi(string slug) =>
+        Reply(await _service.GetAsync($"internal/health-wiki/articles/{Uri.EscapeDataString(slug)}/hindi", null, Actor));
+
+    // Saves the working copy { title, description, content }.
+    [HttpPut("articles/{slug}/hindi")]
+    public async Task<IActionResult> HindiSave(string slug, [FromBody] JsonElement body) =>
+        Reply(await _service.SendAsync(HttpMethod.Put, $"internal/health-wiki/articles/{Uri.EscapeDataString(slug)}/hindi", body, Actor, HealthWikiShape.Whole));
+
+    // draft { replace } | submit | take-down { reason }. Only these three are passed on. Answers the whole Hindi version.
+    [HttpPost("articles/{slug}/hindi/{what:regex(^(draft|submit|take-down)$)}")]
+    public async Task<IActionResult> HindiAction(string slug, string what, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] JsonElement? body = null) =>
+        Reply(await _service.SendAsync(HttpMethod.Post, $"internal/health-wiki/articles/{Uri.EscapeDataString(slug)}/hindi/{what}", body, Actor, HealthWikiShape.Whole));
 }
